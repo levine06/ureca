@@ -67,11 +67,11 @@ def summarise(rows, name, n_boot):
     m, lo, hi = bootstrap_mean(d, n_boot, np.random.default_rng(1))
     md, mlo, mhi = bootstrap_median(d, n_boot, np.random.default_rng(2))
     imp, same, wor = rr.counts(d)
-    return {"group": name, "n_proteins": len(d), "median_B_minus_A_A": md, "median_lo": mlo, "median_hi": mhi, "mean_B_minus_A_A": m, "mean_lo": lo, "mean_hi": hi,
+    return {"group": name, "n_proteins": len(d), "median_B_minus_A": md, "median_lo": mlo, "median_hi": mhi, "mean_B_minus_A": m, "mean_lo": lo, "mean_hi": hi,
             "n_B_better": imp, "n_unchanged": same, "n_B_worse": wor, "n_choice_changed": int(sum(bool(r.get("changed_choice") in (True, "True")) for r in rows)),
-            "mean_A_rmsd_A": float(np.mean([r["rmsd_openfold"] for r in rows])), "mean_B_rmsd_A": float(np.mean([r["rmsd_combined"] for r in rows])),
-            "mean_oracle_rmsd_A": float(np.mean([r["rmsd_oracle"] for r in rows])),
-            "mean_oracle_minus_A_A": float(np.mean([r["rmsd_oracle"] - r["rmsd_openfold"] for r in rows]))}
+            "mean_A_rmsd": float(np.mean([r["rmsd_openfold"] for r in rows])), "mean_B_rmsd": float(np.mean([r["rmsd_combined"] for r in rows])),
+            "mean_oracle_rmsd": float(np.mean([r["rmsd_oracle"] for r in rows])),
+            "mean_oracle_minus_A": float(np.mean([r["rmsd_oracle"] - r["rmsd_openfold"] for r in rows]))}
 
 
 def figure(rows, lam, theme, n_boot):
@@ -90,8 +90,8 @@ def figure(rows, lam, theme, n_boot):
             ax.scatter(rng.uniform(-0.28, 0.28, len(d)), d, s=30, alpha=0.8, linewidths=0, color=[c[r["split"]] for r in rs], zorder=3)
             s = summarise(rs, title, n_boot)
             summary.append(s)
-            ax.plot([-0.4, 0.4], [s["median_B_minus_A_A"]] * 2, color=c["text"], lw=3, zorder=5)
-            ax.errorbar([0.0], [s["median_B_minus_A_A"]], yerr=[[s["median_B_minus_A_A"] - s["median_lo"]], [s["median_hi"] - s["median_B_minus_A_A"]]],
+            ax.plot([-0.4, 0.4], [s["median_B_minus_A"]] * 2, color=c["text"], lw=3, zorder=5)
+            ax.errorbar([0.0], [s["median_B_minus_A"]], yerr=[[s["median_B_minus_A"] - s["median_lo"]], [s["median_hi"] - s["median_B_minus_A"]]],
                         fmt="none", ecolor=c["text"], elinewidth=1.4, capsize=5, zorder=5)
         ax.set_yscale("symlog", linthresh=0.1)
         ticks = [-10, -3, -1, -0.3, -0.1, 0, 0.1, 0.3, 1, 3, 10]
@@ -135,15 +135,15 @@ def main():
     fig.savefig(out / "stage6_baseline.png", dpi=200, bbox_inches="tight", pad_inches=0.15)
     fig.savefig(out / "stage6_baseline.svg", bbox_inches="tight", pad_inches=0.15)
     per = [{"entry": r["entry"], "split": r["split"], "lambda": lam, "rmsd_A_openfold": r["rmsd_openfold"], "rmsd_B_reranked": r["rmsd_combined"],
-            "B_minus_A_A": r["delta"], "rmsd_oracle": r["rmsd_oracle"], "oracle_minus_A_A": r["rmsd_oracle"] - r["rmsd_openfold"],
+            "B_minus_A": r["delta"], "rmsd_oracle": r["rmsd_oracle"], "oracle_minus_A": r["rmsd_oracle"] - r["rmsd_openfold"],
             "choice_changed": r.get("changed_choice", ""),
             "B_vs_A": "B better" if r["delta"] < -rr.TOL else ("B worse" if r["delta"] > rr.TOL else "unchanged")} for r in rows]
     rr.write_csv(out / "stage6_baseline_per_protein.csv", per)
     rr.write_csv(out / "stage6_baseline_summary.csv", summary)
     for s in summary:
-        print(f"{s['group']:<26} n={s['n_proteins']:>3}  median {s['median_B_minus_A_A']:+.3f} [{s['median_lo']:+.3f}, {s['median_hi']:+.3f}] A  "
-              f"mean {s['mean_B_minus_A_A']:+.3f}  B better/unchanged/worse {s['n_B_better']}/{s['n_unchanged']}/{s['n_B_worse']}  "
-              f"(oracle - A: {s['mean_oracle_minus_A_A']:+.3f} A on average)")
+        print(f"{s['group']:<26} n={s['n_proteins']:>3}  median {s['median_B_minus_A']:+.3f} [{s['median_lo']:+.3f}, {s['median_hi']:+.3f}] A  "
+              f"mean {s['mean_B_minus_A']:+.3f}  B better/unchanged/worse {s['n_B_better']}/{s['n_unchanged']}/{s['n_B_worse']}  "
+              f"(oracle - A: {s['mean_oracle_minus_A']:+.3f} A on average)")
     print(f"lambda = {lam:g}; wrote {out}/stage6_baseline.png|svg, stage6_baseline_per_protein.csv, stage6_baseline_summary.csv")
 
 

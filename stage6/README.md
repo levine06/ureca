@@ -73,6 +73,25 @@ Selection tables list tied winner IDs; RMSD outcomes are their averages, not a n
 
 Lambda was selected on validation only, not Test A/B; these are reused baseline results, not new guidance experiments. Reference accessibility is PDB-derived synthetic SASA. Test A/B were inspected in earlier stages. See the [frozen rule](../stage4/results/frozen_rule.json) and [Stage 4](../stage4/README.md) for the source protocol.
 
+## Table conventions (all conditions)
+
+Every condition's tables are built by `build_condition_tables.py`, so ranks, ties and averaged outcomes are computed identically across A-E and any difference between two conditions is a difference in the experiment, not in the tabulation. A condition is a candidate pool plus a selection rule: A and C use the confidence rule, B and D the combined rule on the same pool as A and C respectively.
+
+Rank is a *competition rank*, `1 + (candidates scoring strictly higher)`, so tied scores share a rank. Winners are all candidates within `TIE = 1e-9` of the best score, and a protein's outcome is the mean RMSD over its tied winners, never a new structure. `|RMSD difference| <= 0.01 angstroms` counts as unchanged. Lambda and the scaling come from the [frozen rule](../stage4/results/frozen_rule.json); nothing is hardcoded.
+
+Source columns, so no column has to be guessed back to its origin in `candidate_scores.csv`: `rank_score` is the OpenFold3 confidence; `accessibility_mae` is `ac_error`, **not** `ac_rel_mae_1.4`, which is a different quantity; `rmsd_ca` is evaluation only and never an input to any rule.
+
+Stage 4's reranking `lambda = 0.1` is a weight in a *selection* score and applies to B and D. Stage 6's guidance `lambda(t)` is a *step size in angstroms* applied during generation and applies to C, D and E. They share a letter and nothing else; the frozen 0.1 must not be inherited as a guidance step. The measured gradient RMS is about `1.6e-4` per residue, so a bare multiplier of 0.1 would move atoms about `1.6e-5` angstroms per step, four orders of magnitude too small to have any effect.
+
+`--verify <dir>` rebuilds the tables and compares them cell by cell against those already committed. A and B are the fixed point the shared code path has to reproduce before C-E are generated with it.
+
+```bash
+python stage6/build_condition_tables.py \
+  --condition "A=stage3/scoring/results/development_validation/candidate_scores.csv+stage3/scoring/results/test/candidate_scores.csv,confidence,A_normal_openfold" \
+  --condition "B=stage3/scoring/results/development_validation/candidate_scores.csv+stage3/scoring/results/test/candidate_scores.csv,combined,B_normal_reranked" \
+  --compare B:A --structures-prefix A_normal_openfold/structures --verify stage6
+```
+
 ## Remaining Conditions
 
 Local `runs/` placeholders are labelled A-E: **C** generates guided candidates; **D** reranks those same C candidates; **E** generates samples with shuffled accessibility guidance. C-E have not been run. Dataset splits (`development`, `validation`, `test_a`, `test_b`) are separate from experimental condition letters.
