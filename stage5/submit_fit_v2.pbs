@@ -1,0 +1,36 @@
+#!/bin/bash
+# Stage 5 v2: fit the side-chain-aware accessibility model, validate it against v1 on the same protocol, and run the
+# differential diagnostic that decides whether a better forward model can help Stage 6 at all.
+#
+# Background. Stage 6 pilots 1-5 established, in order: that the Cartesian lever strains bonds linearly in step size;
+# that the surrogate is Goodhart-able (L_access 0.0189 -> 0.0044 while RMSD went 0.61 -> 1.01 A); and that a
+# geometry-exact torsion lever removes the geometry damage entirely (zero lever-induced bond breaks at every fraction)
+# yet still degrades structures monotonically on BOTH test proteins. With the geometry confound removed the objective and
+# structural accuracy are anti-correlated, which points at the forward model rather than the lever.
+#
+# v1's blind spot is specific and fixable: it reads C-alpha only, so (a) it cannot see residue identity, and (b) chi
+# angles carry EXACTLY zero gradient, since chi does not move C-alpha. v2 reads the side-chain centroid and weights
+# neighbours by residue type. It nests v1 (verified at init to 1.3e-3), is fitted on the 30 development proteins only,
+# and the Stage 3 test splits are not read.
+#
+#   qsub stage5/submit_fit_v2.pbs
+#
+#PBS -N stage5_fit_v2
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage5-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage5-runs/v2}
+cd "$REPO" || exit 1
+mkdir -p "$OUT" /home/mlee116/stage5-runs/logs
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+
+echo "=== $(date) host $(hostname) ==="
+$PY stage5/fit_accessibility_v2.py --out "$OUT" --steps 1500
+echo "=== $(date) done rc=$? ==="
