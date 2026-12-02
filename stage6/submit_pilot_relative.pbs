@@ -1,0 +1,89 @@
+#!/bin/bash
+# Stage 6 pilot 3: guidance sized RELATIVE to the structure's own motion, instead of as a fixed distance.
+#
+# Why the parameterisation changed. On the unguided control the denoised estimate x0 revises itself by a median of about
+# 0.2 A per residue per step at step 50 and 0.002 A at step 199 -- two orders of magnitude -- and 80% of all its revision
+# happens in the first half of the rollout. So ONE fixed step size cannot be right everywhere: 0.005 A is 4% of the
+# structure's own motion at step 50 and 57% of it at step 175. That single fact explains both earlier pilots. Pilot 1
+# destroyed the backbone because 0.02 A late in sampling is ten times the motion it was perturbing; pilot 2's safe cells
+# did nothing because they were negligible wherever the structure was still moving.
+#
+# The `relative` schedule sets lambda(t) to a fixed FRACTION of that measured motion, so guidance keeps the same weight
+# against the prior from the first guided step to the last. The fraction, not a distance, is the hyperparameter.
+#
+#   qsub stage6/submit_pilot_relative.pbs
+#
+# Two fixed-step arms are carried as CONTROLS. The scale-mismatch account above is an inference from the motion data, not
+# a tested claim, and without them a working relative schedule could not be distinguished from "a wider window would have
+# done just as well". f0.3_fix0.005 reproduces pilot 2's best safe cell on the same protein and seed; f1.0_fix0.005 is the
+# wide fixed window the account predicts will be indistinguishable from it.
+#
+#PBS -N stage6_pilot3rel
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-1
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/pilot3/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/pilot3}
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs"
+
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+
+ENTRIES=(1PTF_A 7DU6_A)
+ENTRY=${ENTRIES[${PBS_ARRAY_INDEX:-0}]}
+echo "=== $(date) host $(hostname) entry $ENTRY threads $THREADS ==="
+
+SHA=$($PY -I -c "
+import csv,hashlib,sys
+for s in ('development','validation','test_a','test_b'):
+    for r in csv.DictReader(open(f'stage1/datasets/{s}.csv')):
+        if r['pdb_id']+'_'+r['label_chain_id']=='$ENTRY':
+            print(hashlib.sha256(r['sequence'].encode()).hexdigest()); sys.exit()
+")
+MSA=$(find /home/mlee116/stage6-runs /home/mlee116/stage3-predictions-test -name "$SHA.npz" 2>/dev/null | head -1)
+if [ -z "$MSA" ]; then
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+        --threads "$THREADS" --use-msa-server --out "$OUT/$ENTRY/msafetch" > "$OUT/logs/${ENTRY}_msafetch.log" 2>&1
+    MSA=$(find "$OUT/$ENTRY/msafetch" -name "$SHA.npz" | head -1)
+fi
+[ -z "$MSA" ] && { echo "FATAL: no MSA for $ENTRY"; exit 1; }
+echo "MSA: $MSA"
+
+run_arm () {
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
+    local rc=$?
+    [ $rc -eq 0 ] && touch "$dir/.done"
+    printf "  %-24s rc=%s  %ss  %s structures\n" "$label" "$rc" "$((SECONDS-t0))" \
+        "$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)"
+}
+
+run_arm control --step-rms 0
+
+# The relative schedule self-scales, so a wide window is now coherent: guidance stays proportionate from step 0 onward
+# rather than being negligible early and dominant late. 20 steps are still left unguided for the prior to repair.
+for F in 0.05 0.10 0.25 0.50; do
+    run_arm "rel${F}_f1.0_rep20" --schedule relative --relative-fraction "$F" --guide-fraction 1.0 --repair-steps 20
+done
+
+# Same strength at the narrow window, so schedule and window can be separated rather than confounded.
+run_arm "rel0.10_f0.3_rep20" --schedule relative --relative-fraction 0.10 --guide-fraction 0.3 --repair-steps 20
+
+# Fixed-step controls (see header).
+run_arm "fix0.005_f0.3_rep20" --step-rms 0.005 --guide-fraction 0.3 --repair-steps 20
+run_arm "fix0.005_f1.0_rep20" --step-rms 0.005 --guide-fraction 1.0 --repair-steps 20
+
+echo "=== $(date) $ENTRY done ==="

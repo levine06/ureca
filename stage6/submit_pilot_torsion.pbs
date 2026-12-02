@@ -1,0 +1,88 @@
+#!/bin/bash
+# Stage 6 pilot 5: the same guidance objective and schedule as pilot 4, moved through a TORSION lever instead of a
+# Cartesian one. The lever is the only variable that changes.
+#
+# Why. Pilot 4 settled that the gradient is strong enough and that the surrogate is Goodhart-able: at relative fraction 2
+# on 1PTF_A it drove L_access from 0.0189 to 0.0044 -- the best objective value of the whole campaign -- and produced a
+# structure 1.01 A from native instead of 0.61 A, with 80 of 86 C-alpha bonds and 74 of 86 peptide bonds out of tolerance.
+# That leaves two readings which pilot 4 cannot separate: the objective is wrong, or the LEVER is, because translating
+# residues in Cartesian space cannot respect covalent geometry at any step size (0.737 A of bond strain per 1 A moved).
+#
+# Rotating about the backbone phi/psi torsions preserves every bond length and bond angle exactly, by construction rather
+# than by a repair budget: stage6/test_torsion_lever.py measures the residual at ~1e-14 A while moving C-alpha by 1 A,
+# and confirms the O(N) torsion gradient against a central finite difference to 4e-6 relative. So this pilot can drive
+# L_access into the region pilot 4 reached WITHOUT breaking bonds, and ask what the structure looks like there.
+#
+#   decisive either way:
+#     L_access reaches pilot-4 levels and RMSD is still worse  -> the objective is falsified; the forward model is the
+#                                                                 only remaining branch (Stage 5's own "small neural network")
+#     RMSD improves                                            -> the campaign was lever-limited and the surrogate is fine
+#
+# Known limitation, stated so the result is not over-read: the Stage 5 surrogate reads C-alpha only, and side-chain chi
+# angles do not move C-alpha, so they carry exactly zero gradient. This lever is therefore necessarily BACKBONE-only.
+# phi/psi have long lever arms, so the expected failure mode moves from broken bonds to steric clashes (n_ca_clashes).
+#
+#   qsub stage6/submit_pilot_torsion.pbs
+#
+#PBS -N stage6_pilot5tor
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-1
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/pilot5/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/pilot5}
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs"
+
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+
+ENTRIES=(1PTF_A 7DU6_A)
+ENTRY=${ENTRIES[${PBS_ARRAY_INDEX:-0}]}
+echo "=== $(date) host $(hostname) entry $ENTRY threads $THREADS ==="
+
+SHA=$($PY -I -c "
+import csv,hashlib,sys
+for s in ('development','validation','test_a','test_b'):
+    for r in csv.DictReader(open(f'stage1/datasets/{s}.csv')):
+        if r['pdb_id']+'_'+r['label_chain_id']=='$ENTRY':
+            print(hashlib.sha256(r['sequence'].encode()).hexdigest()); sys.exit()
+")
+MSA=$(find /home/mlee116/stage6-runs /home/mlee116/stage3-predictions-test -name "$SHA.npz" 2>/dev/null | head -1)
+[ -z "$MSA" ] && { echo "FATAL: no MSA for $ENTRY"; exit 1; }
+echo "MSA: $MSA"
+
+run_arm () {
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
+    local rc=$?
+    [ $rc -eq 0 ] && touch "$dir/.done"
+    printf "  %-24s rc=%s  %ss  %s structures\n" "$label" "$rc" "$((SECONDS-t0))" \
+        "$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)"
+}
+
+run_arm control --step-rms 0
+
+# Cartesian bridge at pilot 4's strongest arm that kept peptide bonds intact. If this does not reproduce pilot 4, the
+# torsion arms cannot be read against pilot 4 either.
+run_arm "cart_rel1.0" --schedule relative --relative-fraction 1.0 --guide-fraction 0.3 --repair-steps 20
+
+# Torsion arms. 0.5-4.0 match pilot 4's grid exactly so the lever is the only variable; 8.0 goes past where the Cartesian
+# lever had already destroyed the chain, which only a geometry-preserving lever can reach at all.
+for F in 0.5 1.0 2.0 4.0 8.0; do
+    run_arm "tors_rel${F}" --lever torsion --schedule relative --relative-fraction "$F" \
+        --guide-fraction 0.3 --repair-steps 20
+done
+
+echo "=== $(date) $ENTRY done ==="

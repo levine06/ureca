@@ -1,0 +1,85 @@
+#!/bin/bash
+# Stage 6 pilot 4: push the relative guidance fraction past 1, i.e. guidance stronger than the structure's own motion.
+#
+# What pilot 3 settled. The fixed-step window turned out to be a dead parameter: opening it from 40 guided steps to 180
+# changed the result to four decimal places (moved 0.0340 vs 0.0341 A on 1PTF_A, 0.0430 vs 0.0431 A on 7DU6_A), exactly as
+# the scale-mismatch account predicted. The relative schedule's window is dead too (rel0.10 at f1.0 vs f0.3: 0.0100 vs
+# 0.0100, 0.0216 vs 0.0214), which the account did NOT predict: even proportionate early guidance is forgotten, because
+# x0 travels 18-26 A of cumulative path and the prior rewrites its guess many times over before the structure settles.
+# So the window is fixed at f0.3 here and only the fraction is varied.
+#
+# What pilot 3 did buy: much cleaner geometry per unit of movement. rel0.50 moved 7DU6_A by 0.108 A with 0 C-alpha and
+# 0 peptide outliers, against pilot 2's fixed 0.005 A arm which moved it 0.121 A with 17.5 C-alpha and 8 peptide outliers.
+# Geometry was therefore still intact at the strongest fraction tested, so the grid had not yet run out of road.
+#
+# This pilot takes the fraction to 1, 2 and 4 -- guidance as strong as, then twice and four times, the structure's own
+# per-step motion. The purpose is to find where geometry finally breaks and whether any real RMSD or L_access effect
+# appears before it does. At the pilot 3 trend, movement would need to grow about 10x to reach the ~0.5 A scale on which
+# Stage 3 candidates actually differ; this grid spans most of that range.
+#
+#   qsub stage6/submit_pilot_strong.pbs
+#
+#PBS -N stage6_pilot4strong
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-1
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/pilot4/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/pilot4}
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs"
+
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+
+ENTRIES=(1PTF_A 7DU6_A)
+ENTRY=${ENTRIES[${PBS_ARRAY_INDEX:-0}]}
+echo "=== $(date) host $(hostname) entry $ENTRY threads $THREADS ==="
+
+SHA=$($PY -I -c "
+import csv,hashlib,sys
+for s in ('development','validation','test_a','test_b'):
+    for r in csv.DictReader(open(f'stage1/datasets/{s}.csv')):
+        if r['pdb_id']+'_'+r['label_chain_id']=='$ENTRY':
+            print(hashlib.sha256(r['sequence'].encode()).hexdigest()); sys.exit()
+")
+MSA=$(find /home/mlee116/stage6-runs /home/mlee116/stage3-predictions-test -name "$SHA.npz" 2>/dev/null | head -1)
+if [ -z "$MSA" ]; then
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+        --threads "$THREADS" --use-msa-server --out "$OUT/$ENTRY/msafetch" > "$OUT/logs/${ENTRY}_msafetch.log" 2>&1
+    MSA=$(find "$OUT/$ENTRY/msafetch" -name "$SHA.npz" | head -1)
+fi
+[ -z "$MSA" ] && { echo "FATAL: no MSA for $ENTRY"; exit 1; }
+echo "MSA: $MSA"
+
+run_arm () {
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
+    local rc=$?
+    [ $rc -eq 0 ] && touch "$dir/.done"
+    printf "  %-24s rc=%s  %ss  %s structures\n" "$label" "$rc" "$((SECONDS-t0))" \
+        "$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)"
+}
+
+# Matched unguided control. Rerun in this job rather than reused from pilot 3 so that every arm compared here shares one
+# node and one process, which is the same reason the A/C/E campaign will generate its conditions back-to-back.
+run_arm control --step-rms 0
+
+# rel0.50 is carried over from pilot 3 as a bridge arm: if it does not reproduce pilot 3's numbers, the new arms cannot be
+# read against pilot 3's either.
+for F in 0.50 1.0 2.0 4.0; do
+    run_arm "rel${F}_f0.3_rep20" --schedule relative --relative-fraction "$F" --guide-fraction 0.3 --repair-steps 20
+done
+
+echo "=== $(date) $ENTRY done ==="

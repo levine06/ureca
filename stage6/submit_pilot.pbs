@@ -1,0 +1,103 @@
+#!/bin/bash
+# Stage 6 pilot 2: bracket the guidance step size and the repair budget, on the validation split only.
+#
+# Pilot 1 (step sizes 0.02-1.00 A, guidance running to the final step) destroyed the backbone at EVERY size tested:
+# at 0.02 A, 78 of 86 adjacent C-alpha distances left tolerance and the peptide C-N bond reached 1.72 A against a 1.33 A
+# reference, while RMSD to the experimental structure rose from 0.61 A to 0.76-2.59 A. Two measurements explain it:
+#
+#   * bond strain is LINEAR in step size (0.737 A of bond-length change per 1 A of per-residue displacement), and the
+#     accessibility gradient is no worse for bonds than an isotropic random field of the same size (0.91x). So this is not
+#     a gradient-direction problem and not something a clip would catch: it is the CUMULATIVE budget over the window.
+#   * the prior does repair, but is outpaced. At step 170 the denoised estimate still arrived with 1 outlier after the
+#     previous step left 42; by step 190 it arrived with 80. Guidance ran to step 199, so the last damage was never repaired.
+#
+# This pilot therefore crosses a much smaller step-size grid with a repair budget, which pilot 1 had no way to vary.
+#
+#   qsub -v EXTRA="" stage6/submit_pilot.pbs
+#
+# Array element 0 and 1 take one validation protein each. Every arm runs SEQUENTIALLY inside the job: running several
+# OpenFold3 processes at once exhausted the DataLoader workers when this was tried outside the queue.
+#
+#PBS -N stage6_pilot2
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-1
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/pilot2/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/pilot2}   # run outputs stay OUTSIDE the repo, as stage3-runs/ and stage4-runs/ do
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs"
+
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+
+# Two smallest validation proteins, so each rollout is cheap. Development is not used: the Stage 5 surrogate was fitted on
+# those 30 proteins, so guidance would be flattered there. Test A/B are untouched.
+ENTRIES=(1PTF_A 7DU6_A)
+ENTRY=${ENTRIES[${PBS_ARRAY_INDEX:-0}]}
+
+echo "=== $(date) host $(hostname) entry $ENTRY threads $THREADS ==="
+
+# Compute nodes may have no outbound network. The MSA is fetched once per protein; if that fails, the whole campaign needs
+# MSAs staged in advance, which is worth learning here rather than during the real run.
+if curl -s -o /dev/null --max-time 20 -w '%{http_code}' https://api.colabfold.com/ | grep -qE '^[0-9]+$'; then
+    echo "colabfold API reachable from this node"
+else
+    echo "WARNING: colabfold API NOT reachable from this compute node; only cached MSAs will work"
+fi
+
+# Reuse an MSA already on disk for this sequence if there is one, otherwise fetch it once and reuse it for every arm.
+SHA=$($PY -I -c "
+import csv,hashlib,sys
+for s in ('development','validation','test_a','test_b'):
+    for r in csv.DictReader(open(f'stage1/datasets/{s}.csv')):
+        if r['pdb_id']+'_'+r['label_chain_id']=='$ENTRY':
+            print(hashlib.sha256(r['sequence'].encode()).hexdigest()); sys.exit()
+")
+MSA=$(find "$OUT" /home/mlee116/stage3-predictions-test /tmp/claude-17261931 -name "$SHA.npz" 2>/dev/null | head -1)
+if [ -z "$MSA" ]; then
+    echo "no cached MSA for $ENTRY ($SHA); fetching once from the server"
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+        --threads "$THREADS" --use-msa-server --out "$OUT/$ENTRY/msafetch" > "$OUT/logs/${ENTRY}_msafetch.log" 2>&1
+    MSA=$(find "$OUT/$ENTRY/msafetch" -name "$SHA.npz" | head -1)
+fi
+[ -z "$MSA" ] && { echo "FATAL: no MSA for $ENTRY; cannot continue"; exit 1; }
+echo "MSA: $MSA"
+
+run_arm () {                       # run_arm <label> <extra args...>
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
+    local rc=$?
+    [ $rc -eq 0 ] && touch "$dir/.done"
+    printf "  %-26s rc=%s  %ss  %s structures\n" "$label" "$rc" "$((SECONDS-t0))" \
+        "$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)"
+}
+
+# Matched unguided control: identical code path, zero displacement. Also the measurement of how far the denoised estimate
+# moves per residue per step, which is what --formed-threshold has to be chosen against.
+run_arm control --step-rms 0
+
+# Step size crossed with repair budget. Pilot 1's smallest arm (0.02 A, 0 repair steps) is the top-left corner of this grid
+# and is already known to break; the grid runs an order of magnitude below it and gives the prior room to recover.
+for RMS in 0.0005 0.001 0.002 0.005 0.01; do
+    for REPAIR in 0 20 40; do
+        run_arm "rms${RMS}_rep${REPAIR}" --step-rms "$RMS" --repair-steps "$REPAIR"
+    done
+done
+
+# The decay schedule reaches zero on its own at the end of the window, so it is the one shape that leaves repair headroom
+# without a separate budget. Worth one arm at the middle step size to see whether it does so adequately.
+run_arm "decay_0.005" --step-rms 0.005 --schedule decay
+
+echo "=== $(date) $ENTRY done ==="

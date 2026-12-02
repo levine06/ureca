@@ -1,0 +1,95 @@
+#!/bin/bash
+# Stage 6 pilot 6: the v2 side-chain-aware objective, guided through a SIDE-CHAIN (chi) lever.
+#
+# What the campaign had established before this. Pilot 4: the v1 surrogate is Goodhart-able -- L_access 0.0189 -> 0.0044,
+# the best objective value of the campaign, with RMSD 0.61 -> 1.01 A and 80/86 C-alpha bonds broken. Pilot 5: a
+# geometry-exact backbone torsion lever removes the geometry damage entirely (zero lever-induced bond breaks at every
+# fraction, measured per step) and guidance STILL degrades structures monotonically on both proteins. With the geometry
+# confound removed, objective and accuracy were anti-correlated, which pointed at the forward model.
+#
+# What changed. v1 reads C-alpha only, so (a) it cannot see residue identity and (b) chi angles carry EXACTLY zero
+# gradient. v2 reads the side-chain centroid and weights neighbours by residue type: held-out Pearson 0.837 -> 0.964,
+# MAE 0.101 -> 0.049, and -- the number that matters for Stage 6 -- the ability to rank a protein's OWN 25 candidates by
+# their true accessibility error rose from median Spearman +0.188 to +0.725, 38/45 positive to 45/45. On the 15 held-out
+# validation proteins alone the lift is +0.385 [95% CI +0.148, +0.528], so it is not an artifact of fitting.
+#
+# The chi lever is new and only possible with v2. Measured offline on a real candidate: 150 chi torsions on 1PTF_A, all
+# 655 covalent bonds and 880 bond angles preserved to ~5e-15 A, and the backbone moves 2.8e-15 A -- untouched rather than
+# merely preserved, and with no lever arm, so it cannot swing distant residues into each other the way phi/psi can.
+# That is how accessibility is changed in a real protein: rotate a side chain, leave the fold alone.
+#
+#   decisive either way:
+#     RMSD improves                      -> guidance works; the campaign was forward-model-limited all along
+#     L_access_v2 falls, RMSD does not   -> the objective is falsified on its strongest available form and the
+#                                           falsification write-up is the honest outcome
+#
+#   qsub stage6/submit_pilot_chi.pbs
+#
+#PBS -N stage6_pilot6chi
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-1
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/pilot6/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/pilot6}
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs"
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+
+ENTRIES=(1PTF_A 7DU6_A)
+ENTRY=${ENTRIES[${PBS_ARRAY_INDEX:-0}]}
+echo "=== $(date) host $(hostname) entry $ENTRY threads $THREADS ==="
+
+SHA=$($PY -I -c "
+import csv,hashlib,sys
+for s in ('development','validation','test_a','test_b'):
+    for r in csv.DictReader(open(f'stage1/datasets/{s}.csv')):
+        if r['pdb_id']+'_'+r['label_chain_id']=='$ENTRY':
+            print(hashlib.sha256(r['sequence'].encode()).hexdigest()); sys.exit()
+")
+MSA=$(find /home/mlee116/stage6-runs /home/mlee116/stage3-predictions-test -name "$SHA.npz" 2>/dev/null | head -1)
+[ -z "$MSA" ] && { echo "FATAL: no MSA for $ENTRY"; exit 1; }
+echo "MSA: $MSA"
+
+run_arm () {
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
+    local rc=$?
+    local n=$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)
+    # OpenFold3's runner catches per-query failures and still exits 0, so rc alone is not success: the first version of
+    # this pilot reported rc=0 for every v2 arm while writing no structures at all. Require output before marking done.
+    [ $rc -eq 0 ] && [ "$n" -gt 0 ] && touch "$dir/.done"
+    printf "  %-22s rc=%s  %ss  %s structures%s\n" "$label" "$rc" "$((SECONDS-t0))" "$n" \
+        "$([ "$n" -eq 0 ] && echo '   <-- FAILED (no output)')"
+}
+
+run_arm control --step-rms 0 --model v2
+
+# Pilot 5 bridge: v1 + backbone torsion at the same fraction. If this does not reproduce pilot 5's tors1.0, the v2 arms
+# cannot be read against pilot 5 either.
+run_arm "bridge_v1_bb1.0" --lever torsion --schedule relative --relative-fraction 1.0 \
+    --guide-fraction 0.3 --repair-steps 20
+
+# v2 through the chi lever: the condition this whole campaign has been unable to test.
+for F in 0.5 1.0 2.0 4.0; do
+    run_arm "v2_chi${F}" --model v2 --lever chi --schedule relative --relative-fraction "$F" \
+        --guide-fraction 0.3 --repair-steps 20
+done
+
+# Backbone and chi together, to separate "side chains were the missing lever" from "v2 was the missing model".
+run_arm "v2_all1.0" --model v2 --lever torsion-all --schedule relative --relative-fraction 1.0 \
+    --guide-fraction 0.3 --repair-steps 20
+
+echo "=== $(date) $ENTRY done ==="
