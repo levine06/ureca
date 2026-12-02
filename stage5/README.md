@@ -100,6 +100,61 @@ Caveats: candidates are close to the native structure (median RMSD range 0.67-1.
 little about badly wrong structures; there are only 25 candidates per protein; candidates contain every sequence
 position, while the fit used resolved residues only.
 
+## v2: side-chain aware (`accessibility_v2.py`, `fit_accessibility_v2.py`)
+
+v1 validates well as an **estimator**. Stage 6 needs a different property: that *descending its gradient* improves the
+structure. Two features of v1 rule that out. It cannot see residue identity, so a Gly and a Trp at the same C-alpha
+coordination get the same prediction though their maximum SASA differs by ~150 A^2. And side-chain chi angles do not move
+C-alpha, so they carry **exactly zero** gradient: the only lever v1 offers is moving backbone atoms relative to each
+other, which is why Stage 6 guidance on v1 strains bonds.
+
+v2 reads the side-chain centroid as well as C-alpha, and weights each neighbour by its residue type:
+
+$$\rho_i = \sum_{j \ne i} w_{t(j)}\,\sigma\!\left(\frac{r_0 - d^{\text{SC}}_{ij}}{\tau}\right)
+         + u \sum_{j \ne i} \sigma\!\left(\frac{r_1 - d^{\text{CA}}_{ij}}{\tau}\right)
+\qquad \hat a_i = \sigma\!\left(\frac{b + \beta_{t(i)} - \rho_i}{s}\right)$$
+
+45 parameters ($w$ and $\beta$ per residue type, plus $r_0, r_1, \tau, s, b, u$), fitted on the 30 **development**
+proteins only, same protocol as v1; the Stage 3 test splits are not read. The parameterisation **nests v1** ($w = 0$,
+$u = 1$, $r_1 = 8.65$) and is initialised there, verified on real data at `max|v2_init - v1| = 1.3e-3`, so v2 cannot
+validate worse than v1 except through optimisation failure. The side-chain centroid is the mean of a residue's
+side-chain heavy atoms, falling back to C-alpha for Gly and for residues whose side chain is absent.
+
+| Metric | v1 development | v2 development | v1 validation | **v2 validation** |
+| --- | --- | --- | --- | --- |
+| Pearson | 0.838 +/- 0.025 | 0.961 +/- 0.008 | 0.837 +/- 0.024 | **0.964 +/- 0.007** |
+| Spearman | 0.839 +/- 0.024 | 0.960 +/- 0.010 | 0.839 +/- 0.030 | **0.963 +/- 0.006** |
+| MAE | 0.099 +/- 0.009 | 0.049 +/- 0.004 | 0.101 +/- 0.011 | **0.049 +/- 0.005** |
+| Balanced accuracy | 0.822 +/- 0.029 | 0.931 +/- 0.025 | 0.833 +/- 0.034 | **0.927 +/- 0.030** |
+
+Development and validation agree (0.961 vs 0.964), so the 45 parameters are not overfit.
+
+**Chi sensitivity.** The gradient norms on a validation protein: v1 gives `|dL/d(side chain)| = 0.0` exactly, v2 gives
+`6.28e-4` against `|dL/d(CA)| = 2.67e-4` -- side chains now carry 2.35x the backbone gradient. This is what makes a
+side-chain lever possible at all in Stage 6.
+
+**The differential diagnostic** (`candidate_diagnostic.csv`). Validation metrics measure accuracy *across residues of one
+structure*; Stage 6 needs accuracy *between near-identical structures of one protein*. Those are different, and v1 was
+never tested on the second. Per protein, the Spearman correlation between a model's estimate of each of the 25 Stage 3
+candidates' accessibility error and the true error (`ac_rel_mae_1.4`):
+
+| | median rho | mean | proteins with rho > 0 |
+| --- | --- | --- | --- |
+| v1 | +0.188 | +0.256 | 38/45 |
+| **v2** | **+0.725** | +0.669 | **45/45** |
+
+On the 15 **held-out** validation proteins alone the lift is +0.385 [95% CI +0.148, +0.528], against +0.365 on the
+development proteins, so it is not an artifact of fitting. The mechanism is visible in the spread: the between-candidate
+signal is `sd(true) = 0.00184`, v1's estimates spread only `0.00060` (compressing real differences threefold) and v2's
+`0.00131`.
+
+```bash
+qsub stage5/submit_fit_v2.pbs       # or: python stage5/fit_accessibility_v2.py --out <dir>
+```
+
+Outputs to `<dir>`: `accessibility_v2.pt`, `calibrated_params_v2.json`, `validation_metrics_v2.json`,
+`chi_sensitivity.json`, `candidate_diagnostic.csv`.
+
 ## Limitations
 
 - C-alpha neighbour density ignores side-chain orientation, so it cannot reproduce exact SASA; it gives
@@ -109,7 +164,9 @@ position, while the fit used resolved residues only.
 - Unresolved residues are absent from the coordinates and do not contribute neighbours.
 - The estimate degrades with coordinate noise (see the noise test), so it needs low-noise or denoised coordinates.
 - The optimiser moves atoms freely, so structures after descent are unphysical.
-- If this proves too coarse for Stage 6, the plan's optional step is a small neural network.
+- v1's limitations above are the reason v2 exists; v2 halves the MAE and gives chi a gradient, but is still a sum of
+  *radial* kernels, so neither model represents directional (solid-angle) occlusion. A differentiable Shrake-Rupley
+  calculation or a learned network would; the plan's optional "small neural network" step has not been needed so far.
 
 ## Run
 
