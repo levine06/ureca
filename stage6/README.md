@@ -52,10 +52,82 @@ Not directly. Lightning predicts under `torch.inference_mode()`: inside the hook
 
 Caveat: one protein, one seed. This shows the gradient is correct for the Stage 5 surrogate, not that following it improves the real structure.
 
-## Next steps
+## Step 3: guidance (`guide_diffusion.py`, `torsion_lever.py`)
 
-3. Apply the gradient to the denoised estimate inside the update, in the final 30% of steps only.
-4. Guidance schedule and safeguards.
+The hook now *returns* a modified denoised estimate, so `x0` changes and the sampling loop is still not copied or
+edited. Pilot scripts are `submit_pilot*.pbs`; each header states what the pilot was testing and what its result licensed.
+Compare runs with `compare_runs.py`, which reports RMSD to native, displacement from a reference run, geometry counts,
+and **both** losses (`L_access` from v1, `L_access_v2` from v2) so an arm guided on one model can be read on the other.
+
+### Step size is in angstroms, never a bare multiplier
+
+The sampler consumes `x0` only through `delta = (x_noisy - x0) / t`, then steps `x <- x_noisy + step_scale * (c_tau - t) * delta`.
+So displacing `x0` by `d` moves the **sample** by `amp(tau) * d`, with `amp(tau) = step_scale * |c_tau - t| / t` (~0.70
+early, 0.130 at the gamma cutoff, 0.25 at the end). `--step-rms` is angstroms of *sample* movement and is divided by
+`amp` before being applied, so the requested distance is what the structure actually moves.
+
+### Sizing relative to the structure's own motion (`--schedule relative`)
+
+The denoised estimate revises itself by a median ~0.2 A per residue per step at step 50 and ~0.002 A at step 199, and 80%
+of its path is in the first half of the rollout. One fixed distance therefore cannot be right everywhere: 0.005 A is 4%
+of the structure's own motion at step 50 and 57% of it at step 175. `--relative-fraction f` sets lambda(t) to `f` times
+that measured motion, so guidance keeps constant weight against the prior. **The fraction, not a distance, is the
+hyperparameter.** `--schedule const|ramp|decay|confidence` are the plan's fixed-shape alternatives.
+
+### Levers (`--lever`)
+
+| | moves | preserves |
+| --- | --- | --- |
+| `cartesian` | translates each residue along `-grad` | nothing; bond strain is **linear** in step size (0.737 A of bond change per 1 A moved, vs 0.812 +/- 0.037 for an isotropic random field) |
+| `torsion` | backbone phi/psi | every bond length and angle, **exactly** |
+| `chi` | side-chain torsions only | the above, and the backbone is not moved at all |
+| `torsion-all` | phi/psi and chi | every bond length and angle |
+
+Torsion moves are exact by construction, not by a repair budget: `test_torsion_lever.py` measures the residual at ~1e-14 A
+while moving C-alpha by 1 A, and checks the O(N) torsion gradient against a central finite difference. Rotations are
+applied sequentially from the N-terminus with axes recomputed from current coordinates, which is what makes the
+composition a genuine internal-coordinate move.
+
+Side-chain depth is read off the PDB atom name (`CB` -> 1, `CG1` -> 2, `NH1` -> 6), so chi_k rotates about the
+depth-(k-1) to depth-k bond and moves every atom at depth >= k+1. Rotatable chi counts are **capped per residue type**:
+the depth rule alone would "rotate" the ring bonds of PHE/TYR/TRP/HIS and tear them open, exactly as it would in PRO.
+
+### Models (`--model`)
+
+`v1` is the C-alpha coordination surrogate; `v2` is [Stage 5's side-chain aware model](../stage5/README.md). **`--lever chi`
+requires `--model v2`**, and the script refuses otherwise: chi angles do not move C-alpha, so they carry exactly zero
+gradient under v1. Tensors built inside the forward hook are *inference tensors* and cannot be saved for backward, so
+anything v2's loss touches inside the autograd region is cloned out of inference mode first (`normal_tensor`).
+
+### Window (`--guide-fraction`, `--repair-steps`)
+
+Guidance runs over the last `--guide-fraction` of the rollout, with the final `--repair-steps` left unguided. **The
+window is a dead parameter**: widening it from 40 to 180 guided steps changed results to four decimal places, for the
+fixed schedule (0.0340 vs 0.0341 A moved) and the relative one (0.0100 vs 0.0100). Guidance applied before the structure
+settles is simply forgotten, because `x0` travels 18-26 A of cumulative path and the network rewrites its guess many
+times over. Only late guidance can matter.
+
+### What the pilots settled
+
+Measurements that constrain any further work, all on validation proteins 1PTF_A and 7DU6_A, 2 structures per arm:
+
+- **The surrogate is Goodhart-able.** Driving `L_access` from 0.0189 to 0.0044 -- the best objective value of the
+  campaign -- gave a structure 1.01 A from native instead of 0.61 A, with 80/86 C-alpha and 74/86 peptide bonds out of
+  tolerance.
+- **The geometry damage was the lever, not the objective.** The torsion lever induced **zero** bond breaks at every
+  fraction (`after - before` = 0.000 mean, 0 max, per guided step). Breakage above fraction ~1 arrives *already broken*
+  from the network: per-step `x0` displacement reaches 3.5-27 A, outside the gradient's reliable range (~2 A, Stage 5's
+  noise test), the loss stops decreasing, and the sampler diverges.
+- **Backbone guidance degrades structures; side-chain guidance does not.** With geometry exact, backbone phi/psi
+  guidance worsened RMSD monotonically on both proteins (0.6058 -> 0.6501; 0.3496 -> 0.5885). Under `--lever chi` with
+  `--model v2`, every backbone-moving arm is still worse (+0.044 to +0.239) while chi-only arms are at or better than
+  control, with zero outliers and zero clashes throughout, and `L_access_v2` falls 2.1-2.6x at no structural cost.
+- **A candidate improvement, not a result.** `chi` at fraction 1.0 improved both proteins by 0.0033 A. With 2 structures
+  per arm that is not distinguishable from noise; pairing on (seed, sample) cuts the noise 18-fold (paired sd 0.0043 A
+  against an unpaired within-protein spread of 0.0798 A), so a validation campaign is the way to settle it. The fraction
+  was chosen on these two proteins, which are **in the validation split**, so they must be reported separately from the
+  other 13.
+
 **Question:** does accessibility guidance improve generation beyond normal OpenFold and accessibility reranking?
 
 ## A/B Baselines (Reused Stage 4 Results)
