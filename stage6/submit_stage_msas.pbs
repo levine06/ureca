@@ -1,0 +1,89 @@
+#!/bin/bash
+# Stage the MSAs for the 15 validation proteins into one cache, and measure per-protein rollout cost.
+#
+# Why this is a prerequisite. Stage 3's MSAs were not retained (zero .npz under stage3-predictions), so only 2 of the 15
+# validation MSAs exist locally -- 1PTF_A and 7DU6_A, fetched during the Stage 6 pilots. The other 13 have to come from
+# the ColabFold server. Doing that inside the campaign would hit an external service three times per protein (once per
+# arm) and make every arm's runtime depend on someone else's queue, so it is done ONCE here and the campaign then reads
+# from the cache with --msa-glob.
+#
+# Second purpose: timing. The chi lever itself is cheap (measured: 6.7 s per run at 363 residues, sub-quadratic), so
+# campaign cost is essentially OpenFold3's rollout, which cannot be measured without an MSA. Each element here runs one
+# unguided rollout, so the manifest it writes gives the per-protein cost that sizes the real job. The validation split
+# is 88-363 residues against the pilots' 88-91, so that number is currently a guess.
+#
+# The structures produced here are NOT campaign controls. Controls must be generated in the same job as the guided arms,
+# on the same node, as every pilot since pilot 4 has done.
+#
+#   qsub stage6/submit_stage_msas.pbs
+#
+#PBS -N stage6_stage_msas
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-14
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/msa_cache/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+CACHE=/home/mlee116/stage6-runs/msa_cache
+cd "$REPO" || exit 1
+mkdir -p "$CACHE/logs" "$CACHE/work"
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+IDX=${PBS_ARRAY_INDEX:-0}
+
+read -r ENTRY NRES SHA <<<"$($PY -I -c "
+import csv, hashlib
+rows=[(r['pdb_id']+'_'+r['label_chain_id'], r['sequence']) for r in csv.DictReader(open('stage1/datasets/validation.csv'))]
+rows.sort(key=lambda t: len(t[1]))                      # shortest first, so failures surface on cheap proteins
+e,s = rows[$IDX]
+print(e, len(s), hashlib.sha256(s.encode()).hexdigest())
+")"
+echo "=== $(date) host $(hostname) element $IDX entry $ENTRY ($NRES residues) ==="
+echo "sha $SHA"
+
+if [ -f "$CACHE/$SHA.npz" ]; then
+    echo "already staged: $CACHE/$SHA.npz"
+    exit 0
+fi
+
+# Reuse an MSA already on disk for this sequence before asking the server for it.
+FOUND=$(find /home/mlee116/stage6-runs /home/mlee116/stage3-predictions-test -name "$SHA.npz" 2>/dev/null | head -1)
+if [ -n "$FOUND" ]; then
+    cp "$FOUND" "$CACHE/$SHA.npz"
+    echo "copied from cache: $FOUND"
+    exit 0
+fi
+
+# Stagger requests so 13 array elements do not arrive at a free public service simultaneously.
+SLEEP=$(( IDX * 45 ))
+echo "waiting ${SLEEP}s before contacting the MSA server"
+sleep "$SLEEP"
+
+if ! curl -s -o /dev/null --max-time 30 -w '%{http_code}' https://api.colabfold.com/ | grep -qE '^[0-9]+$'; then
+    echo "FATAL: colabfold API not reachable from $(hostname)"
+    exit 1
+fi
+
+T0=$SECONDS
+$PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+    --threads "$THREADS" --use-msa-server --out "$CACHE/work/$ENTRY" > "$CACHE/logs/${ENTRY}_fetch.log" 2>&1
+RC=$?
+ELAPSED=$(( SECONDS - T0 ))
+
+NEW=$(find "$CACHE/work/$ENTRY" -name "$SHA.npz" | head -1)
+if [ -z "$NEW" ]; then
+    echo "FAILED rc=$RC after ${ELAPSED}s: no MSA written (see $CACHE/logs/${ENTRY}_fetch.log)"
+    exit 1
+fi
+cp "$NEW" "$CACHE/$SHA.npz"
+NSTRUCT=$(find "$CACHE/work/$ENTRY" -name '*_model.cif' | wc -l)
+
+# One manifest line per protein: this is what sizes the campaign.
+printf "%s,%s,%s,%s,%s,%s\n" "$ENTRY" "$NRES" "$SHA" "$ELAPSED" "$NSTRUCT" "$(hostname)" >> "$CACHE/manifest.csv"
+echo "staged $ENTRY ($NRES residues) in ${ELAPSED}s, $NSTRUCT structures from one unguided rollout"
+echo "=== $(date) done ==="

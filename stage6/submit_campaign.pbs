@@ -1,0 +1,118 @@
+#!/bin/bash
+# Stage 6 deliverable: generate the candidate POOLS for conditions C, E and a matched control pool, on the 15
+# validation proteins.
+#
+# What this produces, and why these four arms. A condition in Stage 6 is a candidate pool plus a selection rule
+# (stage6/README.md, "Table conventions"), and `build_condition_tables.py` turns a pool into the A-E tables:
+#
+#     control  -> conditions A (confidence rule) and B (combined rule on the same pool). A and B are REGENERATED here,
+#                 not reused: the committed tables are Stage 4's candidates, and the README records that reruns differ
+#                 from those originals even at the same seed. Comparing C against them would confound guidance with
+#                 every other thing that changed since. Regenerating puts all five conditions in one campaign, under
+#                 one code revision, one checkpoint, the same MSAs, seeds and sample count.
+#     chi      -> condition C (confidence rule) and condition D (combined rule on the same pool).
+#     shuffled -> condition E.
+#
+# So this one job produces every pool in the deliverable. The only thing that differs between A/B and C/D/E is whether
+# the guidance hook was attached.
+#
+# The structures are not the end of it: each pool then goes through stage3/scoring/score_candidates.py to get
+# rank_score, ac_error and rmsd_ca, which is what build_condition_tables.py actually reads.
+#
+# 5 seeds x 5 samples = 25 candidates per protein per arm, which is Stage 3's pool size, so C/D/E tables are built from
+# pools of the same size as A/B and a difference between conditions is not a difference in how many candidates each
+# had to choose from.
+#
+# A fourth arm, `control2`, is a duplicate of `control` under identical settings and seed. It contributes to no
+# condition table; it measures the run-to-run noise floor that the paired contrast is read against.
+#
+# Sharding is (protein, seed): all THREE arms run in the same element, so control and guided structures for a given
+# seed share one node and one process, as every pilot since pilot 4. That matters because the mechanism analysis
+# (stage6/analyse_campaign.py) uses a PAIRED difference; pairing is what reduces the noise 17-fold (measured paired sd
+# 0.0117 A against 0.195 A unpaired), and pairing across nodes would reintroduce exactly the variation it removes.
+#
+# The protocol is fixed in advance in stage6/PREREGISTRATION.md, committed before this runs. Nothing here may be
+# re-tuned on the results.
+#
+# Sizing, from the staging manifest (one rollout, 2 samples, cached MSA): 65 s at 111 residues to 1050 s at 363, about
+# N^1.86, except 5JJO_A which took 6467 s for reasons not explained by its MSA (0.3 MB, among the smallest). At 5
+# samples and 4 arms an element is ~10x one staging rollout: typically ~55 min, ~2.9 h for the largest, and ~18 h for
+# 5JJO_A if it repeats its anomaly -- which is why the walltime is 24 h rather than 8.
+#
+#   qsub stage6/submit_campaign.pbs
+#
+#PBS -N stage6_campaign
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-74
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/campaign/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/campaign}
+CACHE=/home/mlee116/stage6-runs/msa_cache
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs"
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+IDX=${PBS_ARRAY_INDEX:-0}
+
+# The fraction selected on DEVELOPMENT proteins by stage6/select_fraction.py, so that no validation protein informed a
+# parameter of its own table. Read from that script's output rather than retyped, and the job refuses to start if the
+# selection has not been made.
+SEL=/home/mlee116/stage6-runs/fraction_select/analysis/chosen_fraction.json
+[ -f "$SEL" ] || { echo "FATAL: $SEL missing; run submit_fraction_select.pbs then select_fraction.py first"; exit 1; }
+FRACTION=$($PY -I -c "import json; print(json.load(open('$SEL'))['chosen_fraction'])")
+
+# 15 proteins x 5 seeds = 75 elements. Proteins ordered shortest first so trouble shows up cheaply.
+read -r ENTRY SEED NRES SHA <<<"$($PY -I -c "
+import csv, hashlib
+SEEDS=[42, 7, 123, 2024, 31337]
+rows=[(r['pdb_id']+'_'+r['label_chain_id'], r['sequence']) for r in csv.DictReader(open('stage1/datasets/validation.csv'))]
+rows.sort(key=lambda t: len(t[1]))
+e,s = rows[$IDX // len(SEEDS)]
+print(e, SEEDS[$IDX % len(SEEDS)], len(s), hashlib.sha256(s.encode()).hexdigest())
+")"
+
+MSA="$CACHE/$SHA.npz"
+echo "=== $(date) host $(hostname) element $IDX  $ENTRY seed $SEED ($NRES residues) fraction $FRACTION ==="
+[ -f "$MSA" ] || { echo "FATAL: MSA not staged for $ENTRY ($SHA); run stage6/submit_stage_msas.pbs first"; exit 1; }
+echo "MSA: $MSA"
+
+run_arm () {
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/seed_$SEED/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds "$SEED" --num-diffusion-samples 5 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" \
+        > "$OUT/logs/${ENTRY}_seed${SEED}_${label}.log" 2>&1
+    local rc=$?
+    local n=$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)
+    # OpenFold3's runner catches per-query failures and still exits 0, so rc alone is not success.
+    [ $rc -eq 0 ] && [ "$n" -gt 0 ] && touch "$dir/.done"
+    printf "  %-9s rc=%s  %ss  %s structures%s\n" "$label" "$rc" "$((SECONDS-t0))" "$n" \
+        "$([ "$n" -eq 0 ] && echo '   <-- FAILED (no output)')"
+}
+
+GUIDE=(--model v2 --lever chi --schedule relative --relative-fraction "$FRACTION" --guide-fraction 0.3 --repair-steps 20)
+
+run_arm control  --model v2 --step-rms 0
+# A SECOND control, byte-identical in settings and seed to the first. It exists to measure what one element does not
+# control. Same node, same checkpoint, same MSA, same seed -- so any difference between `control` and `control2` is
+# irreducible run-to-run nondeterminism (threaded BLAS reduction order, allocation, separate processes), not an
+# experimental effect. It is the floor that `chi - control` has to clear to mean anything, measured rather than
+# assumed. Costs one arm in four and is the difference between a paired contrast that is interpretable and one that
+# is not.
+run_arm control2 --model v2 --step-rms 0
+run_arm chi      "${GUIDE[@]}"
+# --shuffle-seed takes an INTEGER (guide_diffusion.py): the seed of the permutation, not a bare flag. It is derived
+# from the sampling seed so that every (protein, seed) element permutes differently but reproducibly.
+run_arm shuffled "${GUIDE[@]}" --shuffle-seed "$SEED"
+
+echo "=== $(date) $ENTRY seed $SEED done ==="

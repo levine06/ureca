@@ -1,0 +1,37 @@
+#!/bin/bash
+# Time the guidance lever across protein sizes before scheduling the validation campaign.
+#
+# Every offline check of the chi lever so far ran on 1PTF_A: 88 residues, 150 chi torsions. The validation split is much
+# larger (median 217 residues, up to 363 for 6F4C_A), and `apply_general` rotates sequentially, once per torsion, inside
+# a scaling loop that runs up to three times per guided step. The mathematics is size-independent; the RUNTIME may not
+# be. A campaign of 15 proteins x 3 arms x 5 seeds is several hours even in the best case, so it is worth five minutes
+# to find out whether the lever itself is pathological at full size.
+#
+# This needs no MSA and no checkpoint: it drives the lever from Stage 3 candidate structures and the fitted v2 weights.
+# It therefore measures only the per-step cost Stage 6 ADDED, not OpenFold3's own rollout, which dominates and scales
+# with N^2 or worse.
+#
+#   qsub stage6/submit_bench_lever.pbs
+#
+#PBS -N stage6_bench_lever
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=00:30:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/bench/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+cd "$REPO" || exit 1
+mkdir -p /home/mlee116/stage6-runs/bench/logs
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+
+echo "=== $(date) host $(hostname) ==="
+echo "--- chi lever ---"
+$PY stage6/bench_lever.py --lever chi --threads "${NCPUS:-8}"
+echo
+echo "--- backbone + chi lever ---"
+$PY stage6/bench_lever.py --lever torsion-all --threads "${NCPUS:-8}"
+echo "=== $(date) done ==="

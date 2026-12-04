@@ -1,0 +1,39 @@
+#!/bin/bash
+# Score the campaign's three candidate pools with Stage 3's scorer, one array element per pool.
+#
+# This is the step between generation and the A-E tables. The campaign produces structures; build_condition_tables.py
+# reads rank_score, ac_error and rmsd_ca; stage3/scoring/score_candidates.py is what turns one into the other, and it
+# is the same scorer that produced the committed A/B tables, so no condition gets a scoring path of its own.
+#
+# One element per arm because the three are independent and the scorer is CPU-bound over candidates:
+#   0 control  -> conditions A and B      1 chi -> conditions C and D      2 shuffled -> condition E
+#
+#   qsub stage6/submit_score_pools.pbs
+#   python stage6/score_pools.py --collate-only       # to inspect the trees without scoring
+#
+#PBS -N stage6_score_pools
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-2
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=12:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/pools/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+RUNS=${RUNS:-/home/mlee116/stage6-runs/campaign}
+OUT=${OUT:-/home/mlee116/stage6-runs/pools}
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs"
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+
+ARMS=(control chi shuffled)
+ARM=${ARMS[${PBS_ARRAY_INDEX:-0}]}
+echo "=== $(date) host $(hostname) scoring pool $ARM ==="
+
+$PY stage6/score_pools.py --runs "$RUNS" --out "$OUT" --arms "$ARM" --workers "${NCPUS:-8}" --python "$PY"
+RC=$?
+echo "=== $(date) $ARM done rc=$RC ==="
+exit $RC

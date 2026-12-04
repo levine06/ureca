@@ -1,0 +1,81 @@
+#!/bin/bash
+# Stage the MSAs for the eight DEVELOPMENT proteins used by the fraction-selection job.
+#
+# Why development. The guidance fraction has so far been chosen on 1PTF_A and 7DU6_A, which are VALIDATION proteins, so
+# the A-E tables built on validation would contain two proteins that informed one of their own parameters. Development
+# is already spent -- the v2 forward model was fitted there -- and never enters the A-E deliverable, so selecting the
+# fraction there costs nothing that has not already been spent and leaves all 15 validation proteins clean.
+#
+# Eight proteins spanning 96-291 residues, chosen to cover the validation split's 88-363 range without the two largest,
+# which would dominate the cost for no extra information about a per-residue step size.
+#
+#   qsub stage6/submit_stage_dev_msas.pbs
+#
+#PBS -N stage6_dev_msas
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-7
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/msa_cache/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+CACHE=/home/mlee116/stage6-runs/msa_cache
+cd "$REPO" || exit 1
+mkdir -p "$CACHE/logs" "$CACHE/work"
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+IDX=${PBS_ARRAY_INDEX:-0}
+
+read -r ENTRY NRES SHA <<<"$($PY -I -c "
+import csv, hashlib
+import sys; sys.path.insert(0, 'stage6')
+from fraction_proteins import DEV_PROTEINS
+seqs={r['pdb_id']+'_'+r['label_chain_id']: r['sequence'] for r in csv.DictReader(open('stage1/datasets/development.csv'))}
+e = DEV_PROTEINS[$IDX]
+s = seqs[e]
+print(e, len(s), hashlib.sha256(s.encode()).hexdigest())
+")"
+echo "=== $(date) host $(hostname) element $IDX entry $ENTRY ($NRES residues) ==="
+echo "sha $SHA"
+
+if [ -f "$CACHE/$SHA.npz" ]; then
+    echo "already staged: $CACHE/$SHA.npz"
+    exit 0
+fi
+
+FOUND=$(find /home/mlee116/stage6-runs /home/mlee116/stage3-predictions-test -name "$SHA.npz" 2>/dev/null | head -1)
+if [ -n "$FOUND" ]; then
+    cp "$FOUND" "$CACHE/$SHA.npz"
+    echo "copied from cache: $FOUND"
+    exit 0
+fi
+
+# Stagger requests so eight array elements do not arrive at a free public service simultaneously.
+SLEEP=$(( IDX * 45 ))
+echo "waiting ${SLEEP}s before contacting the MSA server"
+sleep "$SLEEP"
+
+if ! curl -s -o /dev/null --max-time 30 -w '%{http_code}' https://api.colabfold.com/ | grep -qE '^[0-9]+$'; then
+    echo "FATAL: colabfold API not reachable from $(hostname)"
+    exit 1
+fi
+
+T0=$SECONDS
+$PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+    --threads "$THREADS" --use-msa-server --out "$CACHE/work/$ENTRY" > "$CACHE/logs/${ENTRY}_fetch.log" 2>&1
+RC=$?
+ELAPSED=$(( SECONDS - T0 ))
+
+NEW=$(find "$CACHE/work/$ENTRY" -name "$SHA.npz" | head -1)
+if [ -z "$NEW" ]; then
+    echo "FAILED rc=$RC after ${ELAPSED}s: no MSA written (see $CACHE/logs/${ENTRY}_fetch.log)"
+    exit 1
+fi
+cp "$NEW" "$CACHE/$SHA.npz"
+printf "%s,%s,%s,%s,%s,%s\n" "$ENTRY" "$NRES" "$SHA" "$ELAPSED" "dev" "$(hostname)" >> "$CACHE/manifest.csv"
+echo "staged $ENTRY ($NRES residues) in ${ELAPSED}s"
+echo "=== $(date) done ==="

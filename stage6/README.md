@@ -122,11 +122,18 @@ Measurements that constrain any further work, all on validation proteins 1PTF_A 
   guidance worsened RMSD monotonically on both proteins (0.6058 -> 0.6501; 0.3496 -> 0.5885). Under `--lever chi` with
   `--model v2`, every backbone-moving arm is still worse (+0.044 to +0.239) while chi-only arms are at or better than
   control, with zero outliers and zero clashes throughout, and `L_access_v2` falls 2.1-2.6x at no structural cost.
-- **A candidate improvement, not a result.** `chi` at fraction 1.0 improved both proteins by 0.0033 A. With 2 structures
-  per arm that is not distinguishable from noise; pairing on (seed, sample) cuts the noise 18-fold (paired sd 0.0043 A
-  against an unpaired within-protein spread of 0.0798 A), so a validation campaign is the way to settle it. The fraction
-  was chosen on these two proteins, which are **in the validation split**, so they must be reported separately from the
-  other 13.
+- **Pilot 6's apparent improvement did not survive.** `chi` at fraction 1.0 improved both pilot proteins by 0.0033 A,
+  on 2 structures per arm. A selection run on **8 development proteins x 2 seeds x 2 samples** (160 structures) does not
+  reproduce it: every fraction tried (0.5, 1.0, 1.5, 2.0) is slightly *worse* than control in mean paired delta
+  (+0.0009 to +0.0021 A) and every interval spans zero, so the pre-specified null branch fired and 1.0 is carried
+  forward **unselected**. See [the pre-registration](PREREGISTRATION.md) for the table.
+- **The objective falls anyway, monotonically and for free.** `L_access_v2` goes 0.00713 (control) -> 0.00660 -> 0.00615
+  -> 0.00570 -> 0.00527 across those fractions, a 26% reduction at 2.0, with **zero** peptide outliers at every setting.
+  The lever and the forward model do exactly what they were built to do; that is simply not where the RMSD is.
+- **The noise floor was smaller than measured.** Pilot 6's paired sd of 0.0043 A came from 2 proteins at 2 structures
+  and was optimistic by 2.7x: the measured value is **0.0117 A** against an unpaired within-protein spread of 0.195 A,
+  a 17-fold pairing gain. The campaign therefore runs a duplicate `control2` arm to measure run-to-run nondeterminism
+  directly, rather than assuming it is negligible.
 
 **Question:** does accessibility guidance improve generation beyond normal OpenFold and accessibility reranking?
 

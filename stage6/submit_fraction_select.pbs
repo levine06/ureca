@@ -1,0 +1,81 @@
+#!/bin/bash
+# Select the guidance fraction on DEVELOPMENT proteins, so the validation A-E tables are not built with a parameter
+# that two of their own proteins chose.
+#
+# Pilot 6 picked `--relative-fraction 1.0` from two proteins at two structures per arm, and the two already disagreed
+# about the optimum (1PTF_A kept improving towards 2.0; 7DU6_A got worse). Both are validation proteins. Under a
+# pre-registration the fraction cannot be re-tuned once the campaign has run, so it is worth an hour to choose it on
+# data that is already spent and that never appears in the deliverable.
+#
+# Design: 8 development proteins x 2 seeds = 16 elements, 5 arms per element (control + four fractions), 2 samples per
+# arm. All five arms run in the SAME job on the same node, because the endpoint is a paired difference against control
+# and pairing across nodes would reintroduce the variation it removes. That gives 4 paired structures per protein per
+# fraction and 8 proteins as the unit of replication.
+#
+# Everything else is held at the campaign's frozen settings: --model v2 --lever chi --schedule relative
+# --guide-fraction 0.3 --repair-steps 20. Only the fraction varies.
+#
+#   qsub stage6/submit_stage_dev_msas.pbs      # first: the development MSAs are not staged
+#   qsub stage6/submit_fraction_select.pbs
+#   python stage6/select_fraction.py
+#
+#PBS -N stage6_fracsel
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-15
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/fraction_select/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/fraction_select}
+CACHE=/home/mlee116/stage6-runs/msa_cache
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs"
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+IDX=${PBS_ARRAY_INDEX:-0}
+
+read -r ENTRY SEED NRES SHA <<<"$($PY -I -c "
+import csv, hashlib, sys
+sys.path.insert(0, 'stage6')
+from fraction_proteins import DEV_PROTEINS, SEEDS
+seqs={r['pdb_id']+'_'+r['label_chain_id']: r['sequence'] for r in csv.DictReader(open('stage1/datasets/development.csv'))}
+e = DEV_PROTEINS[$IDX // len(SEEDS)]
+s = seqs[e]
+print(e, SEEDS[$IDX % len(SEEDS)], len(s), hashlib.sha256(s.encode()).hexdigest())
+")"
+
+MSA="$CACHE/$SHA.npz"
+echo "=== $(date) host $(hostname) element $IDX  $ENTRY seed $SEED ($NRES residues) ==="
+[ -f "$MSA" ] || { echo "FATAL: MSA not staged for $ENTRY ($SHA); run stage6/submit_stage_dev_msas.pbs first"; exit 1; }
+echo "MSA: $MSA"
+
+run_arm () {
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/seed_$SEED/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds "$SEED" --num-diffusion-samples 2 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" \
+        > "$OUT/logs/${ENTRY}_seed${SEED}_${label}.log" 2>&1
+    local rc=$?
+    local n=$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)
+    # OpenFold3's runner catches per-query failures and still exits 0, so rc alone is not success.
+    [ $rc -eq 0 ] && [ "$n" -gt 0 ] && touch "$dir/.done"
+    printf "  %-9s rc=%s  %ss  %s structures%s\n" "$label" "$rc" "$((SECONDS-t0))" "$n" \
+        "$([ "$n" -eq 0 ] && echo '   <-- FAILED (no output)')"
+}
+
+BASE=(--model v2 --lever chi --schedule relative --guide-fraction 0.3 --repair-steps 20)
+
+run_arm control --model v2 --step-rms 0
+for F in $($PY -I -c "import sys; sys.path.insert(0,'stage6'); from fraction_proteins import FRACTIONS; print(' '.join(str(f) for f in FRACTIONS))"); do
+    run_arm "chi$F" "${BASE[@]}" --relative-fraction "$F"
+done
+
+echo "=== $(date) $ENTRY seed $SEED done ==="
