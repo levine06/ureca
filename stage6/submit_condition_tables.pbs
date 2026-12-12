@@ -1,0 +1,65 @@
+#!/bin/bash
+# Stage 6: build the A-E condition tables from the campaign's scored pools.
+#
+# Two steps, in order, in one element because the second is only meaningful if the first passes:
+#
+#   1. VERIFY.  Rebuild the committed A/B tables from the Stage 3 development_validation scores with the same
+#      build_condition_tables.py that is about to produce C-E, and compare cell by cell against what is committed
+#      under stage6/. If the shared code path cannot reproduce the fixed point, the C-E tables it would write are
+#      not comparable to A/B and the job stops here rather than producing a table that looks authoritative.
+#
+#   2. BUILD.  A-E over the 15 validation proteins, each condition a pool plus a rule:
+#        A control pool,  confidence        C chi pool,      confidence        E shuffled pool, confidence
+#        B control pool,  combined          D chi pool,      combined
+#      B and D generate nothing; they re-rank A's and C's structures. Six comparisons: B:A and D:C isolate the
+#      rule, C:A and D:B isolate the pool, E:A is the shuffled-guidance control, C:E is guidance against shuffle.
+#
+#   qsub stage6/submit_condition_tables.pbs
+#
+#PBS -N stage6_tables
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/tables/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+POOLS=${POOLS:-/home/mlee116/stage6-runs/pools}
+OUT=${OUT:-/home/mlee116/stage6-runs/tables}
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs" "$OUT/verify"
+
+# The committed A/B tables cover all 85 proteins, which is both scored split CSVs joined, not development_validation
+# alone -- verifying against a subset reports every absent protein as a difference and the fixed point never gets tested.
+DEV=stage3/scoring/results/development_validation/candidate_scores.csv+stage3/scoring/results/test/candidate_scores.csv
+
+echo "=== $(date) host $(hostname) step 1: verify against the committed A/B ==="
+$PY stage6/build_condition_tables.py \
+    --condition "A=$DEV,confidence,A_normal_openfold" \
+    --condition "B=$DEV,combined,B_normal_reranked" \
+    --compare B:A \
+    --structures-prefix A_normal_openfold/structures \
+    --verify stage6 \
+    --out "$OUT/verify"
+RC=$?
+echo "=== verify rc=$RC ==="
+[ $RC -eq 0 ] || { echo "FATAL: the shared code path did not reproduce the committed A/B tables; not building C-E."; exit $RC; }
+
+echo "=== $(date) step 2: build A-E over the validation pools ==="
+$PY stage6/build_condition_tables.py \
+    --condition "A=$POOLS/control/scores/candidate_scores.csv,confidence" \
+    --condition "B=$POOLS/control/scores/candidate_scores.csv,combined" \
+    --condition "C=$POOLS/chi/scores/candidate_scores.csv,confidence" \
+    --condition "D=$POOLS/chi/scores/candidate_scores.csv,combined" \
+    --condition "E=$POOLS/shuffled/scores/candidate_scores.csv,confidence" \
+    --compare B:A=B_vs_A --compare D:C=D_vs_C --compare C:A=C_vs_A \
+    --compare D:B=D_vs_B --compare E:A=E_vs_A --compare C:E=C_vs_E \
+    --assume-split validation --group "Validation=validation" \
+    --structures-prefix "$POOLS" \
+    --out "$OUT"
+RC=$?
+echo "=== $(date) build rc=$RC ==="
+exit $RC

@@ -94,11 +94,22 @@ def competition_rank(v):
     return np.array([1 + int((v > x).sum()) for x in v])
 
 
+ASSUME_SPLIT = ""   # set by --assume-split; used only where the candidate path does not name a split
+
+
 def split_of(cid):
+    """The split a candidate belongs to, read off its path.
+
+    Stage 3's prediction tree embeds the split (`validation/<entry>/...`), so this needs no side table there. A Stage 6
+    pool is collated per arm and its paths start at the seed (`seed_42/<entry>_..._model.cif`), so there is nothing in
+    the path to read; `--assume-split` supplies it for pools that were generated from a single known split. Without it
+    every row would carry an empty split, match no group, and the comparison summaries would silently come out empty --
+    which is exactly what happened before this was added.
+    """
     for part in str(cid).replace("\\", "/").split("/"):
         if part in SPLITS:
             return part
-    return ""
+    return ASSUME_SPLIT
 
 
 # ---------------------------------------------------------------------------------------------- inputs
@@ -290,14 +301,25 @@ def main():
                    help="a condition: NAME=path/to/candidate_scores.csv,confidence|combined[,DIR] (repeatable). "
                         "DIR is the folder its tables are written to / verified against, default NAME. "
                         "Several pool CSVs may be joined with '+'.")
-    p.add_argument("--compare", action="append", default=[], metavar="Y:X", help="write the comparison of Y against X (repeatable)")
+    p.add_argument("--compare", action="append", default=[], metavar="Y:X[=FOLDER]",
+                   help="write the comparison of Y against X (repeatable). FOLDER defaults to Y's own folder, which "
+                        "collides when one condition is the Y of two comparisons -- name it explicitly in that case")
     p.add_argument("--lambda", dest="lam", type=float, help="lambda for `combined` conditions; defaults to the frozen rule")
     p.add_argument("--scaling", help="within-protein scaling; defaults to the frozen rule")
     p.add_argument("--frozen-rule", default=str(ROOT / "stage4/results/frozen_rule.json"))
     p.add_argument("--structures-prefix", default="", help="prefix prepended to each candidate to form `structure_path`")
+    p.add_argument("--group", action="append", default=[], metavar="LABEL=SPLIT[+SPLIT]",
+                   help="a summary group (repeatable); defaults to the two groups the committed tables use")
+    p.add_argument("--assume-split", default="", choices=["", *sorted(SPLITS)],
+                   help="the split to assign to candidates whose path does not name one (Stage 6 pools)")
     p.add_argument("--verify", metavar="DIR", help="compare the built tables against the ones already committed under DIR")
     p.add_argument("--out", help="write the tables here (omit to only build and verify)")
     a = p.parse_args()
+
+    # Before any pool is read: load_pool() stamps each candidate's split at load time, so setting this later would
+    # leave every row with an empty split and no group would match.
+    global ASSUME_SPLIT
+    ASSUME_SPLIT = a.assume_split
 
     fz = json.load(open(a.frozen_rule))
     frozen_lam, frozen_scaling = float(fz["lambda"]), fz["scaling"]
@@ -350,7 +372,10 @@ def main():
 
     out = Path(a.out) if a.out else None
     ok = True
-    groups = [("Development + validation", ("development", "validation")), ("Test A + Test B", ("test_a", "test_b"))]
+    # Default groups reproduce the committed A/B summaries exactly; --group replaces them for a run over one split,
+    # where "Development + validation" would be a misleading label for a validation-only set.
+    groups = [(lab, tuple(sp.split("+"))) for lab, _, sp in (g.partition("=") for g in a.group)] or [
+        ("Development + validation", ("development", "validation")), ("Test A + Test B", ("test_a", "test_b"))]
 
     for name, c in conds.items():
         rank_rows = c.rankings()
@@ -371,13 +396,21 @@ def main():
         print(f"  provenance -> {out / 'provenance.json'}")
 
     for spec in a.compare:
+        spec, _, folder = spec.partition("=")
         yname, _, xname = spec.partition(":")
         x, y = conds[xname], conds[yname]
+        folder = folder or y.folder
         rows = compare(x, y)
         summary = summarise(rows, x, y, groups)
+        if not summary:
+            # Every row fell outside every group -- almost always an unset --assume-split, which used to produce an
+            # empty comparison_summary.csv and no printed line at all. Silence there reads like "no difference".
+            print(f"  FATAL: comparison {spec} matched no group; splits present: "
+                  f"{sorted({r['split'] for r in rows})}, groups: {[g[0] for g in groups]}")
+            return 1
         if out:
-            write_csv(out / y.folder / "selection_comparison.csv", rows)
-            write_csv(out / y.folder / "comparison_summary.csv", summary)
+            write_csv(out / folder / "selection_comparison.csv", rows)
+            write_csv(out / folder / "comparison_summary.csv", summary)
         for s in summary:
             k = f"{yname}_minus_{xname}"
             print(f"  {s['group']:<26} n={s['n_proteins']:>3}  median {s['median_' + k]:+.3f}  mean {s['mean_' + k]:+.3f} A  "
@@ -385,8 +418,8 @@ def main():
                   f"{s['n_' + yname + '_better']}/{s['n_unchanged']}/{s['n_' + yname + '_worse']}  "
                   f"choice changed {s['n_choice_changed']}")
         if a.verify:
-            ok &= report_verify(rows, Path(a.verify) / y.folder / "selection_comparison.csv", ("entry",))
-            ok &= report_verify(summary, Path(a.verify) / y.folder / "comparison_summary.csv", ("group",), atol=1e-5)
+            ok &= report_verify(rows, Path(a.verify) / folder / "selection_comparison.csv", ("entry",))
+            ok &= report_verify(summary, Path(a.verify) / folder / "comparison_summary.csv", ("group",), atol=1e-5)
 
     if a.verify:
         print("verification: all built tables match the committed ones" if ok
