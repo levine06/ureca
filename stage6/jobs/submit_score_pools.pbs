@@ -8,8 +8,8 @@
 # One element per arm because the three are independent and the scorer is CPU-bound over candidates:
 #   0 control  -> conditions A and B      1 chi -> conditions C and D      2 shuffled -> condition E
 #
-#   qsub stage6/submit_score_pools.pbs
-#   python stage6/score_pools.py --collate-only       # to inspect the trees without scoring
+#   qsub stage6/jobs/submit_score_pools.pbs
+#   python stage6/scripts/score_pools.py --collate-only       # to inspect the trees without scoring
 #
 #PBS -N stage6_score_pools
 #PBS -P as_sbs_richard.she
@@ -33,7 +33,7 @@ ARMS=(control chi shuffled)
 ARM=${ARMS[${PBS_ARRAY_INDEX:-0}]}
 echo "=== $(date) host $(hostname) scoring pool $ARM ==="
 
-$PY stage6/score_pools.py --runs "$RUNS" --out "$OUT" --arms "$ARM" --workers "${NCPUS:-8}" --python "$PY"
+$PY stage6/scripts/score_pools.py --runs "$RUNS" --out "$OUT" --arms "$ARM" --workers "${NCPUS:-8}" --python "$PY"
 RC=$?
 echo "=== $(date) $ARM done rc=$RC ==="
 exit $RC

@@ -11,7 +11,7 @@ For every model CIF under each run's `structures/` directory this reports, on C-
 The native chain is read from the gzipped mmCIF the Stage 3 truth table was computed from and matched to the prediction by
 `label_asym_id` and `label_seq_id`, so the residue indexing is the Stage 1 sequence indexing used everywhere else in the project.
 
-    python stage6/compare_runs.py --entry 1L66_A --native <cache>/1L66.cif.gz --runs control=<dir>/control guided=<dir>/guided \
+    python stage6/scripts/compare_runs.py --entry 1L66_A --native <cache>/1L66.cif.gz --runs control=<dir>/control guided=<dir>/guided \
         --out <dir>/comparison.csv
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stage5"))
 from differentiable_accessibility import accessibility  # noqa: E402
 

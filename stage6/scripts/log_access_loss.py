@@ -9,7 +9,7 @@ denoised estimate x0 (the module's output). We take the C-alpha of each, compute
 and append it to a CSV. The hook returns None, so the output is unchanged and the sampling loop is not touched or copied. This only
 checks that the Stage 5 function works inside OpenFold3 (shapes, residue mapping, loss trend over the steps).
 
-    python stage6/log_access_loss.py --entry 1L66_A --seeds 42 --num-diffusion-samples 5 --out stage6/runs/step1
+    python stage6/scripts/log_access_loss.py --entry 1L66_A --seeds 42 --num-diffusion-samples 5 --out stage6/runs/step1
 
 Writes <out>/access_loss_<entry>.csv: seed, step, sigma, sample, loss_x0, loss_xt. Run in the openfold3 environment (CPU, cpu_inference.yml).
 
@@ -35,7 +35,7 @@ import pandas as pd
 import torch
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stage5"))
 from differentiable_accessibility import accessibility  # noqa: E402
 

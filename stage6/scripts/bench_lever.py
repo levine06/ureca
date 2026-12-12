@@ -10,8 +10,8 @@ Stage 3 candidate structures alone: no MSA, no model weights beyond the fitted v
 What this does NOT measure is OpenFold3's own rollout cost, which dominates and scales with N^2 or worse. This isolates
 the part of the per-step cost that Stage 6 added.
 
-    python stage6/bench_lever.py                      # 1PTF_A, 7EHF_A, 6F4C_A
-    python stage6/bench_lever.py --entries 6F4C_A
+    python stage6/scripts/bench_lever.py                      # 1PTF_A, 7EHF_A, 6F4C_A
+    python stage6/scripts/bench_lever.py --entries 6F4C_A
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ import numpy as np
 import torch
 
 HERE = pathlib.Path(__file__).resolve().parent
-ROOT = HERE.parents[0]
+ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "stage5"))
 

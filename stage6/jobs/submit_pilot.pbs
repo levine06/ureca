@@ -13,7 +13,7 @@
 #
 # This pilot therefore crosses a much smaller step-size grid with a repair budget, which pilot 1 had no way to vary.
 #
-#   qsub -v EXTRA="" stage6/submit_pilot.pbs
+#   qsub -v EXTRA="" stage6/jobs/submit_pilot.pbs
 #
 # Array element 0 and 1 take one validation protein each. Every arm runs SEQUENTIALLY inside the job: running several
 # OpenFold3 processes at once exhausted the DataLoader workers when this was tried outside the queue.
@@ -63,7 +63,7 @@ for s in ('development','validation','test_a','test_b'):
 MSA=$(find "$OUT" /home/mlee116/stage3-predictions-test /tmp/claude-17261931 -name "$SHA.npz" 2>/dev/null | head -1)
 if [ -z "$MSA" ]; then
     echo "no cached MSA for $ENTRY ($SHA); fetching once from the server"
-    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
         --threads "$THREADS" --use-msa-server --out "$OUT/$ENTRY/msafetch" > "$OUT/logs/${ENTRY}_msafetch.log" 2>&1
     MSA=$(find "$OUT/$ENTRY/msafetch" -name "$SHA.npz" | head -1)
 fi
@@ -76,7 +76,7 @@ run_arm () {                       # run_arm <label> <extra args...>
     [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
     rm -rf "$dir"
     local t0=$SECONDS
-    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
         --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
     local rc=$?
     [ $rc -eq 0 ] && touch "$dir/.done"

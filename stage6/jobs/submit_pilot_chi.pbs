@@ -23,7 +23,7 @@
 #     L_access_v2 falls, RMSD does not   -> the objective is falsified on its strongest available form and the
 #                                           falsification write-up is the honest outcome
 #
-#   qsub stage6/submit_pilot_chi.pbs
+#   qsub stage6/jobs/submit_pilot_chi.pbs
 #
 #PBS -N stage6_pilot6chi
 #PBS -P as_sbs_richard.she
@@ -64,7 +64,7 @@ run_arm () {
     [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
     rm -rf "$dir"
     local t0=$SECONDS
-    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
         --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
     local rc=$?
     local n=$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)

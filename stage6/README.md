@@ -11,7 +11,7 @@ $$L_{\text{access}} = \frac{1}{N}\sum_{i=1}^{N}(\hat y_i - y_i)^2$$
 with $\hat y$ from `stage5/differentiable_accessibility.py` and $y$ the Stage 3 reference relative SASA (probe 1.4 Å, clipped to [0, 1]; scored on usable residues, resolved C-alphas as neighbours, as in Stage 5). The hook returns nothing, so the output is unchanged and the sampling loop is not copied or edited. Residue mapping: each residue is one token with one atom named `CA`.
 
 ```bash
-python stage6/log_access_loss.py --entry 1L66_A --seeds 42 --num-diffusion-samples 5 --out stage6/runs/step1   # openfold3 env, CPU
+python stage6/scripts/log_access_loss.py --entry 1L66_A --seeds 42 --num-diffusion-samples 5 --out stage6/runs/step1   # openfold3 env, CPU
 ```
 
 Output: `results/access_loss_1L66_A.csv` (seed, step, sigma, sample, `loss_x0`, `loss_xt`).
@@ -29,7 +29,7 @@ Output: `results/access_loss_1L66_A.csv` (seed, step, sigma, sample, `loss_x0`, 
 `log_access_loss.py --gradient` keeps the Step 1 logging at every step. In the final 30% of the 200 steps (steps 140-199) it also differentiates $L_{\text{access}}$ with respect to the C-alpha coordinates of $\hat x_0$ for each sample, tests the gradient and records the result in `results/gradient_check_1L66_A.csv`. Nothing is returned to OpenFold3, so predictions are untouched. Guidance itself will be applied only in this window in Step 3; earlier steps are logged for diagnosis only.
 
 ```bash
-python stage6/log_access_loss.py --entry 1L66_A --seeds 42 --num-diffusion-samples 5 --gradient --out stage6/runs/step2
+python stage6/scripts/log_access_loss.py --entry 1L66_A --seeds 42 --num-diffusion-samples 5 --gradient --out stage6/runs/step2
 ```
 
 ### Is the hook compatible with autograd? (`results/hook_info.json`)
@@ -165,7 +165,7 @@ Stage 4's reranking `lambda = 0.1` is a weight in a *selection* score and applie
 `--verify <dir>` rebuilds the tables and compares them cell by cell against those already committed. A and B are the fixed point the shared code path has to reproduce before C-E are generated with it.
 
 ```bash
-python stage6/build_condition_tables.py \
+python stage6/scripts/build_condition_tables.py \
   --condition "A=stage3/scoring/results/development_validation/candidate_scores.csv+stage3/scoring/results/test/candidate_scores.csv,confidence,A_normal_openfold" \
   --condition "B=stage3/scoring/results/development_validation/candidate_scores.csv+stage3/scoring/results/test/candidate_scores.csv,combined,B_normal_reranked" \
   --compare B:A --structures-prefix A_normal_openfold/structures --verify stage6

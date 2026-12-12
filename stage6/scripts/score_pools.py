@@ -18,8 +18,8 @@ while the scorer expects one OpenFold3 output tree per pool,
 so this script collates each arm into that shape with symlinks -- no copying, no rewriting, the scorer reads the exact
 bytes the campaign produced -- and then runs `prepare_openfold3_outputs.py` and `score_candidates.py` over it.
 
-    python stage6/score_pools.py --runs /home/mlee116/stage6-runs/campaign --out /home/mlee116/stage6-runs/pools
-    python stage6/score_pools.py --arms chi --collate-only        # just build the tree, to inspect it
+    python stage6/scripts/score_pools.py --runs /home/mlee116/stage6-runs/campaign --out /home/mlee116/stage6-runs/pools
+    python stage6/scripts/score_pools.py --arms chi --collate-only        # just build the tree, to inspect it
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 TRUTH_DIR = ROOT / "stage3" / "truth_accessibility" / "results"
 CIF_CACHE = Path("/home/mlee116/accessibility-run/accessfold/cif_cache")

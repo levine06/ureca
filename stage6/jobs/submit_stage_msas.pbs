@@ -15,7 +15,7 @@
 # The structures produced here are NOT campaign controls. Controls must be generated in the same job as the guided arms,
 # on the same node, as every pilot since pilot 4 has done.
 #
-#   qsub stage6/submit_stage_msas.pbs
+#   qsub stage6/jobs/submit_stage_msas.pbs
 #
 #PBS -N stage6_stage_msas
 #PBS -P as_sbs_richard.she
@@ -70,7 +70,7 @@ if ! curl -s -o /dev/null --max-time 30 -w '%{http_code}' https://api.colabfold.
 fi
 
 T0=$SECONDS
-$PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+$PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
     --threads "$THREADS" --use-msa-server --out "$CACHE/work/$ENTRY" > "$CACHE/logs/${ENTRY}_fetch.log" 2>&1
 RC=$?
 ELAPSED=$(( SECONDS - T0 ))

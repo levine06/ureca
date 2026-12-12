@@ -15,9 +15,9 @@
 # Everything else is held at the campaign's frozen settings: --model v2 --lever chi --schedule relative
 # --guide-fraction 0.3 --repair-steps 20. Only the fraction varies.
 #
-#   qsub stage6/submit_stage_dev_msas.pbs      # first: the development MSAs are not staged
-#   qsub stage6/submit_fraction_select.pbs
-#   python stage6/select_fraction.py
+#   qsub stage6/jobs/submit_stage_dev_msas.pbs      # first: the development MSAs are not staged
+#   qsub stage6/jobs/submit_fraction_select.pbs
+#   python stage6/scripts/select_fraction.py
 #
 #PBS -N stage6_fracsel
 #PBS -P as_sbs_richard.she
@@ -51,7 +51,7 @@ print(e, SEEDS[$IDX % len(SEEDS)], len(s), hashlib.sha256(s.encode()).hexdigest(
 
 MSA="$CACHE/$SHA.npz"
 echo "=== $(date) host $(hostname) element $IDX  $ENTRY seed $SEED ($NRES residues) ==="
-[ -f "$MSA" ] || { echo "FATAL: MSA not staged for $ENTRY ($SHA); run stage6/submit_stage_dev_msas.pbs first"; exit 1; }
+[ -f "$MSA" ] || { echo "FATAL: MSA not staged for $ENTRY ($SHA); run stage6/jobs/submit_stage_dev_msas.pbs first"; exit 1; }
 echo "MSA: $MSA"
 
 run_arm () {
@@ -60,7 +60,7 @@ run_arm () {
     [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
     rm -rf "$dir"
     local t0=$SECONDS
-    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds "$SEED" --num-diffusion-samples 2 \
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds "$SEED" --num-diffusion-samples 2 \
         --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" \
         > "$OUT/logs/${ENTRY}_seed${SEED}_${label}.log" 2>&1
     local rc=$?

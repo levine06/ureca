@@ -11,7 +11,7 @@
 # It therefore measures only the per-step cost Stage 6 ADDED, not OpenFold3's own rollout, which dominates and scales
 # with N^2 or worse.
 #
-#   qsub stage6/submit_bench_lever.pbs
+#   qsub stage6/jobs/submit_bench_lever.pbs
 #
 #PBS -N stage6_bench_lever
 #PBS -P as_sbs_richard.she
@@ -30,8 +30,8 @@ export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
 
 echo "=== $(date) host $(hostname) ==="
 echo "--- chi lever ---"
-$PY stage6/bench_lever.py --lever chi --threads "${NCPUS:-8}"
+$PY stage6/scripts/bench_lever.py --lever chi --threads "${NCPUS:-8}"
 echo
 echo "--- backbone + chi lever ---"
-$PY stage6/bench_lever.py --lever torsion-all --threads "${NCPUS:-8}"
+$PY stage6/scripts/bench_lever.py --lever torsion-all --threads "${NCPUS:-8}"
 echo "=== $(date) done ==="

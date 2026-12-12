@@ -72,8 +72,8 @@ distinguished from what any mild side-chain perturbation would do.
 
 ### Fixed parameters, and why they are fixed
 
-`--relative-fraction` is **selected on development proteins** by `stage6/submit_fraction_select.pbs` and
-`stage6/select_fraction.py`, under the rule stated in that script's docstring, before this campaign is submitted. The
+`--relative-fraction` is **selected on development proteins** by `stage6/jobs/submit_fraction_select.pbs` and
+`stage6/scripts/select_fraction.py`, under the rule stated in that script's docstring, before this campaign is submitted. The
 campaign reads the chosen value from `chosen_fraction.json` rather than having it retyped, and refuses to start if the
 selection has not been made. Development was already spent fitting the v2 model and never appears in the A-E tables, so
 this leaves **all 15 validation proteins clean** — which is why there is no excluded subset in this version of the
@@ -124,7 +124,7 @@ well-powered test of a small effect — and not as a campaign that went wrong.
 
 ### Primary: the condition tables
 
-Built by `stage6/build_condition_tables.py`, the same code path as the committed A and B tables, so any difference
+Built by `stage6/scripts/build_condition_tables.py`, the same code path as the committed A and B tables, so any difference
 between conditions is a difference in the experiment and not in the tabulation. Per-protein outcome is the mean RMSD
 over the tied winners under that condition's rule, exactly as for A and B.
 
@@ -149,7 +149,7 @@ reported alongside every interval, because the Stage 4 baseline showed a mean th
 
 ### Secondary: the paired mechanism contrast
 
-`stage6/analyse_campaign.py`. Paired delta = `rmsd(chi) − rmsd(control)` on `(protein, seed, sample)` — the same seed
+`stage6/scripts/analyse_campaign.py`. Paired delta = `rmsd(chi) − rmsd(control)` on `(protein, seed, sample)` — the same seed
 and sample index generated in the same job — averaged per protein, bootstrapped over **proteins**, 10,000 resamples,
 95% percentile interval. Pairing is what makes an effect this small measurable at all: the measured paired standard
 deviation is 0.0117 A against an unpaired within-protein spread of 0.195 A, a 17-fold reduction. Negative means
@@ -207,8 +207,8 @@ generation run; each pool must be passed through `stage3/scoring/score_candidate
 the committed A/B tables, so the three pools are scored by the same code as the baseline and no condition gets a
 scoring path of its own.
 
-Each of the three pools is scored separately and independently by `stage6/score_pools.py`
-(`stage6/submit_score_pools.pbs`), producing three `candidate_scores.csv` files, which are then the pools A/B, C/D and
+Each of the three pools is scored separately and independently by `stage6/scripts/score_pools.py`
+(`stage6/jobs/submit_score_pools.pbs`), producing three `candidate_scores.csv` files, which are then the pools A/B, C/D and
 E are built from. That script only collates and dispatches: it symlinks each arm into the layout the scorer expects
 and runs the committed Stage 3 scripts unmodified, so the scorer reads the exact bytes the campaign produced and no
 metric is recomputed with new code.
@@ -242,13 +242,13 @@ vacuous; it is stated so that a change in that behaviour cannot be quietly absor
 ## Commands
 
 ```bash
-qsub stage6/submit_stage_dev_msas.pbs                # development MSAs for the fraction selection
-qsub stage6/submit_fraction_select.pbs               # 16 elements: 8 proteins x 2 seeds, 5 arms each
-python stage6/select_fraction.py                     # writes chosen_fraction.json
+qsub stage6/jobs/submit_stage_dev_msas.pbs                # development MSAs for the fraction selection
+qsub stage6/jobs/submit_fraction_select.pbs               # 16 elements: 8 proteins x 2 seeds, 5 arms each
+python stage6/scripts/select_fraction.py                     # writes chosen_fraction.json
 
-qsub stage6/submit_stage_msas.pbs                    # validation MSAs (already staged)
-qsub stage6/submit_campaign.pbs                      # 75 elements: 15 proteins x 5 seeds, 4 arms each
-qsub stage6/submit_score_pools.pbs                   # one candidate_scores.csv per pool (control, chi, shuffled)
-python stage6/analyse_campaign.py --runs <dir> --out <dir>/analysis       # mechanism contrast
-python stage6/build_condition_tables.py ...          # the A-E deliverable, all five from this campaign
+qsub stage6/jobs/submit_stage_msas.pbs                    # validation MSAs (already staged)
+qsub stage6/jobs/submit_campaign.pbs                      # 75 elements: 15 proteins x 5 seeds, 4 arms each
+qsub stage6/jobs/submit_score_pools.pbs                   # one candidate_scores.csv per pool (control, chi, shuffled)
+python stage6/scripts/analyse_campaign.py --runs <dir> --out <dir>/analysis       # mechanism contrast
+python stage6/scripts/build_condition_tables.py ...          # the A-E deliverable, all five from this campaign
 ```

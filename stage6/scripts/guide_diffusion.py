@@ -25,9 +25,9 @@ whose unconstrained optimum for exposed residues is an expanded chain: adjacent 
 (1.33 A; the bond a rigid per-residue translation actually strains), radius of gyration, and C-alpha clashes (|i-j| >= 3, d < 4.0 A).
 
     # guided
-    python stage6/guide_diffusion.py --entry 1L66_A --seeds 42 --num-diffusion-samples 2 --step-rms 0.10 --out <dir>/guided
+    python stage6/scripts/guide_diffusion.py --entry 1L66_A --seeds 42 --num-diffusion-samples 2 --step-rms 0.10 --out <dir>/guided
     # matched control: identical code path, identical seed, zero displacement
-    python stage6/guide_diffusion.py --entry 1L66_A --seeds 42 --num-diffusion-samples 2 --step-rms 0    --out <dir>/control
+    python stage6/scripts/guide_diffusion.py --entry 1L66_A --seeds 42 --num-diffusion-samples 2 --step-rms 0    --out <dir>/control
 
 Writes <out>/guided_steps_<entry>.csv (one row per guided step and sample), <out>/guidance_info.json and <out>/structures/.
 Run in the openfold3 environment (CPU, cpu_inference.yml). Compare two runs with `compare_runs.py`.
@@ -47,7 +47,7 @@ import pandas as pd
 import torch
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stage5"))
 from differentiable_accessibility import accessibility  # noqa: E402
 

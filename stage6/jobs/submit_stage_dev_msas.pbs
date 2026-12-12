@@ -9,7 +9,7 @@
 # Eight proteins spanning 96-291 residues, chosen to cover the validation split's 88-363 range without the two largest,
 # which would dominate the cost for no extra information about a per-residue step size.
 #
-#   qsub stage6/submit_stage_dev_msas.pbs
+#   qsub stage6/jobs/submit_stage_dev_msas.pbs
 #
 #PBS -N stage6_dev_msas
 #PBS -P as_sbs_richard.she
@@ -65,7 +65,7 @@ if ! curl -s -o /dev/null --max-time 30 -w '%{http_code}' https://api.colabfold.
 fi
 
 T0=$SECONDS
-$PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+$PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
     --threads "$THREADS" --use-msa-server --out "$CACHE/work/$ENTRY" > "$CACHE/logs/${ENTRY}_fetch.log" 2>&1
 RC=$?
 ELAPSED=$(( SECONDS - T0 ))

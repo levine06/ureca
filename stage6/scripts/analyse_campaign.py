@@ -7,14 +7,14 @@ paired noise level of ~0.004 A, which is small enough that choosing the analysis
 
 Endpoint: paired delta = rmsd(guided) - rmsd(control), paired on (protein, seed, sample), averaged per protein, then
 bootstrapped over PROTEINS -- structures within a protein are not independent. The primary set is ALL 15 validation
-proteins: the guidance fraction is selected on development proteins (stage6/select_fraction.py), so no validation
+proteins: the guidance fraction is selected on development proteins (stage6/scripts/select_fraction.py), so no validation
 protein informed a parameter used to generate its own structures and there is nothing to exclude.
 
 This is the MECHANISM analysis. The Stage 6 deliverable is the A-E condition tables, built from the same runs by
 build_condition_tables.py; this script asks the separate question of whether guidance moves structures towards the
 truth at all, independently of whether a selection rule can then exploit it.
 
-    python stage6/analyse_campaign.py --runs /home/mlee116/stage6-runs/campaign --out <dir>
+    python stage6/scripts/analyse_campaign.py --runs /home/mlee116/stage6-runs/campaign --out <dir>
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ import pandas as pd
 import torch
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[0]
+ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 from compare_runs import kabsch_rmsd, load_v2, model_ca, native_ca      # noqa: E402

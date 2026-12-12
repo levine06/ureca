@@ -11,7 +11,7 @@
 # The `relative` schedule sets lambda(t) to a fixed FRACTION of that measured motion, so guidance keeps the same weight
 # against the prior from the first guided step to the last. The fraction, not a distance, is the hyperparameter.
 #
-#   qsub stage6/submit_pilot_relative.pbs
+#   qsub stage6/jobs/submit_pilot_relative.pbs
 #
 # Two fixed-step arms are carried as CONTROLS. The scale-mismatch account above is an inference from the motion data, not
 # a tested claim, and without them a working relative schedule could not be distinguished from "a wider window would have
@@ -50,7 +50,7 @@ for s in ('development','validation','test_a','test_b'):
 ")
 MSA=$(find /home/mlee116/stage6-runs /home/mlee116/stage3-predictions-test -name "$SHA.npz" 2>/dev/null | head -1)
 if [ -z "$MSA" ]; then
-    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
         --threads "$THREADS" --use-msa-server --out "$OUT/$ENTRY/msafetch" > "$OUT/logs/${ENTRY}_msafetch.log" 2>&1
     MSA=$(find "$OUT/$ENTRY/msafetch" -name "$SHA.npz" | head -1)
 fi
@@ -63,7 +63,7 @@ run_arm () {
     [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
     rm -rf "$dir"
     local t0=$SECONDS
-    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
         --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
     local rc=$?
     [ $rc -eq 0 ] && touch "$dir/.done"

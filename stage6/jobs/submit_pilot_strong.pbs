@@ -17,7 +17,7 @@
 # appears before it does. At the pilot 3 trend, movement would need to grow about 10x to reach the ~0.5 A scale on which
 # Stage 3 candidates actually differ; this grid spans most of that range.
 #
-#   qsub stage6/submit_pilot_strong.pbs
+#   qsub stage6/jobs/submit_pilot_strong.pbs
 #
 #PBS -N stage6_pilot4strong
 #PBS -P as_sbs_richard.she
@@ -51,7 +51,7 @@ for s in ('development','validation','test_a','test_b'):
 ")
 MSA=$(find /home/mlee116/stage6-runs /home/mlee116/stage3-predictions-test -name "$SHA.npz" 2>/dev/null | head -1)
 if [ -z "$MSA" ]; then
-    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 --step-rms 0 \
         --threads "$THREADS" --use-msa-server --out "$OUT/$ENTRY/msafetch" > "$OUT/logs/${ENTRY}_msafetch.log" 2>&1
     MSA=$(find "$OUT/$ENTRY/msafetch" -name "$SHA.npz" | head -1)
 fi
@@ -64,7 +64,7 @@ run_arm () {
     [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
     rm -rf "$dir"
     local t0=$SECONDS
-    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds 42 --num-diffusion-samples 2 \
         --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
     local rc=$?
     [ $rc -eq 0 ] && touch "$dir/.done"

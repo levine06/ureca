@@ -29,7 +29,7 @@ Column provenance, so no column has to be guessed back to its source (`candidate
     rmsd_ca           <- rmsd_ca         (evaluation only; never an input to any rule)
     openfold_rank     <- rank            (recomputed identically for pools that have no stored rank)
 
-    python stage6/build_condition_tables.py \
+    python stage6/scripts/build_condition_tables.py \
         --condition A=stage3/scoring/results/development_validation/candidate_scores.csv,confidence \
         --condition B=stage3/scoring/results/development_validation/candidate_scores.csv,combined \
         --compare B:A --lambda 0.1 --structures-prefix A_normal_openfold/structures --out <dir>
@@ -50,7 +50,7 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import rankdata
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stage3/truth_accessibility/src"))
 from accessfold.controls import bootstrap_mean, bootstrap_median  # noqa: E402  (same estimator as Stage 4)
 

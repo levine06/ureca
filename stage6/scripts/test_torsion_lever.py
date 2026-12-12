@@ -9,7 +9,7 @@ Three assertions, all independent of OpenFold3 and of the Stage 5 surrogate:
      derivation is right;
   3. `predict_ca_displacement` agrees with the real displacement to first order, so the step-scaling it is used for is sound.
 
-    python stage6/test_torsion_lever.py
+    python stage6/scripts/test_torsion_lever.py
 """
 import torch
 from torsion_lever import (apply_torsions, downstream_masks, predict_ca_displacement, torsion_gradient)

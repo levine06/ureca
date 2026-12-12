@@ -28,7 +28,7 @@
 #
 # Sharding is (protein, seed): all THREE arms run in the same element, so control and guided structures for a given
 # seed share one node and one process, as every pilot since pilot 4. That matters because the mechanism analysis
-# (stage6/analyse_campaign.py) uses a PAIRED difference; pairing is what reduces the noise 17-fold (measured paired sd
+# (stage6/scripts/analyse_campaign.py) uses a PAIRED difference; pairing is what reduces the noise 17-fold (measured paired sd
 # 0.0117 A against 0.195 A unpaired), and pairing across nodes would reintroduce exactly the variation it removes.
 #
 # The protocol is fixed in advance in stage6/PREREGISTRATION.md, committed before this runs. Nothing here may be
@@ -39,7 +39,7 @@
 # samples and 4 arms an element is ~10x one staging rollout: typically ~55 min, ~2.9 h for the largest, and ~18 h for
 # 5JJO_A if it repeats its anomaly -- which is why the walltime is 24 h rather than 8.
 #
-#   qsub stage6/submit_campaign.pbs
+#   qsub stage6/jobs/submit_campaign.pbs
 #
 #PBS -N stage6_campaign
 #PBS -P as_sbs_richard.she
@@ -61,7 +61,7 @@ export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
 THREADS=${NCPUS:-8}
 IDX=${PBS_ARRAY_INDEX:-0}
 
-# The fraction selected on DEVELOPMENT proteins by stage6/select_fraction.py, so that no validation protein informed a
+# The fraction selected on DEVELOPMENT proteins by stage6/scripts/select_fraction.py, so that no validation protein informed a
 # parameter of its own table. Read from that script's output rather than retyped, and the job refuses to start if the
 # selection has not been made.
 SEL=/home/mlee116/stage6-runs/fraction_select/analysis/chosen_fraction.json
@@ -80,7 +80,7 @@ print(e, SEEDS[$IDX % len(SEEDS)], len(s), hashlib.sha256(s.encode()).hexdigest(
 
 MSA="$CACHE/$SHA.npz"
 echo "=== $(date) host $(hostname) element $IDX  $ENTRY seed $SEED ($NRES residues) fraction $FRACTION ==="
-[ -f "$MSA" ] || { echo "FATAL: MSA not staged for $ENTRY ($SHA); run stage6/submit_stage_msas.pbs first"; exit 1; }
+[ -f "$MSA" ] || { echo "FATAL: MSA not staged for $ENTRY ($SHA); run stage6/jobs/submit_stage_msas.pbs first"; exit 1; }
 echo "MSA: $MSA"
 
 run_arm () {
@@ -89,7 +89,7 @@ run_arm () {
     [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
     rm -rf "$dir"
     local t0=$SECONDS
-    $PY stage6/guide_diffusion.py --entry "$ENTRY" --seeds "$SEED" --num-diffusion-samples 5 \
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds "$SEED" --num-diffusion-samples 5 \
         --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" \
         > "$OUT/logs/${ENTRY}_seed${SEED}_${label}.log" 2>&1
     local rc=$?

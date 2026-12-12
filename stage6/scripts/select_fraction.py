@@ -19,7 +19,7 @@ SELECTION RULE, fixed in advance:
 
 This script does NOT decide whether guidance works. Development is seen data and the campaign is the test.
 
-    python stage6/select_fraction.py
+    python stage6/scripts/select_fraction.py
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ import pandas as pd
 import torch
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[0]
+ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 from compare_runs import kabsch_rmsd, load_v2, model_ca, native_ca          # noqa: E402

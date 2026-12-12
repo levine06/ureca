@@ -14,7 +14,7 @@
 #      B and D generate nothing; they re-rank A's and C's structures. Six comparisons: B:A and D:C isolate the
 #      rule, C:A and D:B isolate the pool, E:A is the shuffled-guidance control, C:E is guidance against shuffle.
 #
-#   qsub stage6/submit_condition_tables.pbs
+#   qsub stage6/jobs/submit_condition_tables.pbs
 #
 #PBS -N stage6_tables
 #PBS -P as_sbs_richard.she
@@ -37,19 +37,19 @@ mkdir -p "$OUT/logs" "$OUT/verify"
 DEV=stage3/scoring/results/development_validation/candidate_scores.csv+stage3/scoring/results/test/candidate_scores.csv
 
 echo "=== $(date) host $(hostname) step 1: verify against the committed A/B ==="
-$PY stage6/build_condition_tables.py \
+$PY stage6/scripts/build_condition_tables.py \
     --condition "A=$DEV,confidence,A_normal_openfold" \
     --condition "B=$DEV,combined,B_normal_reranked" \
     --compare B:A \
     --structures-prefix A_normal_openfold/structures \
-    --verify stage6 \
+    --verify stage6/results \
     --out "$OUT/verify"
 RC=$?
 echo "=== verify rc=$RC ==="
 [ $RC -eq 0 ] || { echo "FATAL: the shared code path did not reproduce the committed A/B tables; not building C-E."; exit $RC; }
 
 echo "=== $(date) step 2: build A-E over the validation pools ==="
-$PY stage6/build_condition_tables.py \
+$PY stage6/scripts/build_condition_tables.py \
     --condition "A=$POOLS/control/scores/candidate_scores.csv,confidence" \
     --condition "B=$POOLS/control/scores/candidate_scores.csv,combined" \
     --condition "C=$POOLS/chi/scores/candidate_scores.csv,confidence" \
