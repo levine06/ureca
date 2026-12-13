@@ -41,7 +41,7 @@ IDX=${PBS_ARRAY_INDEX:-0}
 
 read -r ENTRY SEED NRES SHA <<<"$($PY -I -c "
 import csv, hashlib, sys
-sys.path.insert(0, 'stage6')
+sys.path.insert(0, 'stage6/scripts')
 from fraction_proteins import DEV_PROTEINS, SEEDS
 seqs={r['pdb_id']+'_'+r['label_chain_id']: r['sequence'] for r in csv.DictReader(open('stage1/datasets/development.csv'))}
 e = DEV_PROTEINS[$IDX // len(SEEDS)]
@@ -74,7 +74,7 @@ run_arm () {
 BASE=(--model v2 --lever chi --schedule relative --guide-fraction 0.3 --repair-steps 20)
 
 run_arm control --model v2 --step-rms 0
-for F in $($PY -I -c "import sys; sys.path.insert(0,'stage6'); from fraction_proteins import FRACTIONS; print(' '.join(str(f) for f in FRACTIONS))"); do
+for F in $($PY -I -c "import sys; sys.path.insert(0,'stage6/scripts'); from fraction_proteins import FRACTIONS; print(' '.join(str(f) for f in FRACTIONS))"); do
     run_arm "chi$F" "${BASE[@]}" --relative-fraction "$F"
 done
 

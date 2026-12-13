@@ -9,7 +9,7 @@ Figure: two panels, development + validation (lambda was fitted there) and Test 
 (negative = B better), a zero line for no change, a median marker (bar, with a bootstrap 95 % interval over proteins) and the improved / unchanged /
 worsened counts. Not drawn: the lambda curve, accessibility-alone and shuffled results, the A/B/C-like classification. Oracle values stay in the table.
 
-    python stage6/plot_stage6_baseline.py --results stage4/results/rerank_per_protein.csv --out stage6_baseline
+    python stage6/scripts/plot_stage6_baseline.py --results stage4/results/rerank_per_protein.csv --out stage6_baseline
 Writes stage6_baseline.png|svg, stage6_baseline_per_protein.csv and stage6_baseline_summary.csv in --out.
 The lambda in the legend is read from the results file (and checked to be one value); `--expect-lambda 0.1` stops if it differs.
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "stage4"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "stage4"))
 import rerank_candidates as rr                                   # noqa: E402  (reuse: themes, plot setup, counts, csv writer)
 from accessfold.controls import bootstrap_mean, bootstrap_median  # noqa: E402
 

@@ -32,7 +32,7 @@ IDX=${PBS_ARRAY_INDEX:-0}
 
 read -r ENTRY NRES SHA <<<"$($PY -I -c "
 import csv, hashlib
-import sys; sys.path.insert(0, 'stage6')
+import sys; sys.path.insert(0, 'stage6/scripts')
 from fraction_proteins import DEV_PROTEINS
 seqs={r['pdb_id']+'_'+r['label_chain_id']: r['sequence'] for r in csv.DictReader(open('stage1/datasets/development.csv'))}
 e = DEV_PROTEINS[$IDX]

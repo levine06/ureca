@@ -182,7 +182,7 @@ The checks above found that reruns differ from the original Stage 3 candidates e
 With the Stage 3 `accessfold` package, NumPy, SciPy and Matplotlib available, run from the repository root:
 
 ```bash
-python stage6/plot_stage6_baseline.py \
+python stage6/scripts/plot_stage6_baseline.py \
   --results stage4/results/rerank_per_protein.csv \
   --expect-lambda 0.1 --out <local_plot_folder>
 ```
