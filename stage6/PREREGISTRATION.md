@@ -22,7 +22,7 @@ rather than to side-chain perturbation of any kind (E)?
 
 ## What is already settled, and what is not
 
-Pilots 1-6 established (see [README](README.md) for the numbers): the Cartesian lever strains bonds linearly and is
+Pilots 1-6 established (see [DEVELOPMENT.md](DEVELOPMENT.md) for the numbers): the Cartesian lever strains bonds linearly and is
 disqualified; backbone phi/psi guidance preserves geometry exactly yet degrades structures monotonically on both pilot
 proteins; the v1 surrogate gives side-chain torsions exactly zero gradient; the v2 model halves the validation MAE and
 raises between-candidate ranking from +0.19 to +0.73 median Spearman; and under `--lever chi --model v2` the objective
@@ -48,7 +48,7 @@ That last number is **not** a result. It rests on 2 structures per arm on 2 prot
   unguided pool**, and it supplies **both A and B** of the deliverable: A is that pool under the confidence rule, B is
   the same pool under the combined rule. Nothing is generated for B.
 
-  It is regenerated rather than reused because the committed A/B tables are Stage 4's candidates, and the README
+  It is regenerated rather than reused because the committed A/B tables are Stage 4's candidates, and [DEVELOPMENT.md](DEVELOPMENT.md#step-1-log-the-loss-during-diffusion)
   records that reruns differ from those originals even at the same seed — different code revision, different
   checkpoint load, different MSA. Reusing them would mean C was compared against a pool produced under conditions that
   no longer exist, so any difference would confound guidance with everything else that changed in between. Regenerating
