@@ -1,324 +1,243 @@
 # Stage 6 results: accessibility-guided OpenFold3 diffusion
 
-**Verdict: guidance works on its own objective but does not improve structures.** On the 15 validation proteins, the
-side-chain lever lowered the accessibility loss by 10.7% (a shuffled reference lowered it by 0.3%) at no geometric
-cost, but Cα RMSD did not change. Every comparison between conditions has a 95% interval spanning zero. By the
-pre-registered rule this falsifies guidance **at this parameterisation**. Test A and Test B have not been used.
+**Summary.** Across 15 validation proteins and 1,500 generated structures, guided diffusion reduced the V2
+accessibility loss by 10.7%, against 0.3% under shuffled guidance. No peptide C–N outliers occurred in any structure,
+and Cα–Cα outlier and clash counts were comparable to the unguided control. No statistically significant change in Cα
+RMSD was observed in any comparison. Under the pre-registered decision rule this is the negative outcome: the tested
+configuration did not improve structural accuracy. Test A and Test B have not been evaluated under Stage 6 guidance.
 
-How the sampler works is in [METHOD.md](METHOD.md); what was fixed before the campaign ran is in
-[PREREGISTRATION.md](PREREGISTRATION.md).
+How the sampler works is in [METHOD.md](METHOD.md); the design and decision rules, fixed before the campaign ran, are
+in [PREREGISTRATION.md](PREREGISTRATION.md).
 
 ## Contents
 
-1. [What was compared](#1-what-was-compared)
-2. [What we got](#2-what-we-got)
-3. [What it means](#3-what-it-means)
-4. [How the tables are built](#4-how-the-tables-are-built)
-5. [The 85-protein A/B baseline from Stage 4](#5-the-85-protein-ab-baseline-from-stage-4)
-6. [Appendix: should Stage 4's frozen lambda be reopened?](#appendix-should-stage-4s-frozen-lambda-be-reopened)
+1. [Experimental design](#1-experimental-design)
+2. [Results](#2-results)
+3. [Discussion](#3-discussion)
+4. [Conclusion](#4-conclusion)
+5. [Tabulation and the Stage 4 baseline](#5-tabulation-and-the-stage-4-baseline)
+6. [Appendix: sensitivity of the Stage 4 reranking weight](#appendix-sensitivity-of-the-stage-4-reranking-weight)
 
 ---
 
-## 1. What was compared
+## 1. Experimental design
 
-### The question
-
-The research plan asks whether guidance changes the structures OpenFold3 *generates*, not only which existing
-structure gets selected. Stage 6 asks this in two ways:
-
-- **Condition tables (the deliverable).** Does each combination of pool and selection rule pick a more accurate
-  structure?
-- **Mechanism contrast.** Does guidance move individual structures towards the truth, and if so, is that due to the
-  correct accessibility profile rather than to side-chain perturbation of any kind?
-
-### Design
+### Validation dataset
 
 | | |
 | --- | --- |
-| Proteins | The 15 **validation** proteins. Development was used to fit V2 and to choose the strength; Test A/B untouched. |
-| Seeds | 42, 7, 123, 2024, 31337 (the Stage 3 seeds) |
-| Samples | 5 per seed, so **25 candidates per pool per protein** (Stage 3's pool size) |
-| Arms | `control`, `control2`, `chi`, `shuffled`: 375 structures each, 1,500 in all |
-| Pairing | Each (protein, seed) is one job: all four arms run on the same node, with the same checkpoint, MSA and seed |
-| Guidance settings | `--model v2 --lever chi --schedule relative --relative-fraction 1.0 --guide-fraction 0.3 --repair-steps 20` |
+| Proteins | The 15 validation proteins. Development proteins were used to fit V2 and select the strength; Test A/B were not used. |
+| Seeds and samples | Seeds 42, 7, 123, 2024, 31337 × 5 samples = **25 candidates per protein per arm** |
+| Arms | `control`, `control2`, `chi`, `shuffled`: 375 structures each, 1,500 in total |
+| Pairing | Each (protein, seed) ran as one job: all four arms on the same node, with the same checkpoint, MSA and seed |
+| Guidance | `--model v2 --lever chi --schedule relative --relative-fraction 1.0 --guide-fraction 0.3 --repair-steps 20` |
 
-The relative strength $f = 1.0$ was carried forward **unselected**: no strength beat control on development proteins, so
-the pre-specified fallback was used ([DEVELOPMENT.md](DEVELOPMENT.md#choosing-the-strength-on-development-proteins)).
-
-### The four arms
+### Arms and conditions
 
 | Arm | Settings | Purpose |
 | --- | --- | --- |
-| `control` | Same code path, zero displacement (`--step-rms 0`) | The unguided pool, regenerated in this campaign |
-| `control2` | Identical to `control` | Measures run-to-run variation, the floor any effect must clear |
-| `chi` | The guidance settings above | The guided pool |
-| `shuffled` | As `chi`, with the reference permuted among scored residues (`--shuffle-seed`) | Same lever and magnitude, but no real accessibility information |
+| `control` | Same code path, zero displacement | The unguided pool, regenerated within this campaign |
+| `control2` | Identical to `control` | Measures run-to-run variation |
+| `chi` | Guidance as above | The guided pool |
+| `shuffled` | As `chi`, with the reference permuted among scored residues | Same lever and magnitude without correct residue assignments |
 
-The unguided pool is regenerated rather than reused from Stage 3 because reruns differ from those candidates even at the
-same seed (up to ~1.1 Å in Cα). Regenerating means all five conditions come from one campaign, one code revision, one
-checkpoint and the same MSAs and seeds, so the only difference between A/B and C/D/E is the guidance hook.
+The unguided pool was regenerated rather than reused from Stage 3, because reruns differ from the Stage 3 candidates even
+at the same seed (up to ~1.1 Å in Cα). All five conditions therefore come from one campaign with the same code, checkpoint,
+MSAs and seeds, so only the guidance hook differs between them.
 
-### The five conditions
+A condition is a candidate pool plus a selection rule:
 
-A condition is a candidate pool plus a selection rule.
+| Condition | Pool | Selection rule |
+| --- | --- | --- |
+| A: normal OpenFold3 | `control` | Highest OpenFold3 confidence |
+| B: normal + reranking | `control` | Highest $S = Z(\text{confidence}) - 0.1\,Z(\text{accessibility MAE})$, with $Z$ the within-protein z-score (Stage 4's frozen rule) |
+| C: guided | `chi` | Highest confidence |
+| D: guided + reranking | `chi` | Highest $S$, as B |
+| E: shuffled guidance | `shuffled` | Highest confidence |
 
-| Condition | Pool | Selection rule | Stands for |
+### Evaluation
+
+Two kinds of comparison are reported. Both use Cα RMSD to the experimental structure, average within each protein, and
+bootstrap over the 15 proteins (10,000 resamples, 95% percentile intervals), because structures within a protein are not
+independent. Negative differences favour the first-named arm or condition.
+
+- **Selected-structure comparisons** (the condition tables) compare the structure each condition's rule selects. Tied
+  winners are averaged; a difference of at most 0.01 Å counts as unchanged.
+- **Paired per-structure contrasts** compare every structure with the structure of the same protein, seed and sample in
+  another arm. They measure whether guidance moves structures, independent of any selection rule.
+
+Pre-registered decision rule: guidance is judged to improve structures only if both `chi − control` and `chi − shuffled`
+exclude zero in the improving direction.
+
+## 2. Results
+
+### 2.1 Reproducibility check
+
+`control2 − control`: mean +0.00000 Å, 95% CI [+0.00000, +0.00000], n = 15.
+
+The duplicate control was identical to `control` on every reported metric: RMSD to 4 decimal places, `L_access_v2` to
+5, and outlier and clash counts. Coordinate-level identity was not checked separately. No run-to-run variation was
+detectable within a job on one node, so the paired contrasts below have no measurable noise floor. Reproducibility across
+nodes was not tested and no comparison relies on it.
+
+### 2.2 Selected structure accuracy
+
+| Condition | n | Mean selected RMSD (Å) | 95% CI |
 | --- | --- | --- | --- |
-| A | `control` | OpenFold3 confidence | Normal OpenFold3 |
-| B | `control` | Confidence − 0.1 × accessibility error (Stage 4's frozen rule) | OpenFold3 + accessibility reranking |
-| C | `chi` | Confidence | Guided OpenFold3 |
-| D | `chi` | Combined, as B | Guided + reranking |
-| E | `shuffled` | Confidence | Guided by a scrambled profile |
+| A: unguided, confidence | 15 | 1.5737 | [0.8106, 2.7844] |
+| B: unguided, reranked | 15 | 1.5473 | [0.7868, 2.7594] |
+| C: guided, confidence | 15 | 1.5596 | [0.7895, 2.7888] |
+| D: guided, reranked | 15 | 1.5584 | [0.7902, 2.7819] |
+| E: shuffled guidance, confidence | 15 | 1.5648 | [0.8074, 2.7656] |
 
-### The comparisons
+These intervals reflect differences between proteins, not the precision of any comparison.
 
-Per-protein differences in the RMSD of the selected structure, over 15 proteins, with bootstrap intervals. Negative is
-better.
+### 2.3 Pairwise comparisons
 
-| Comparison | Asks |
-| --- | --- |
-| B − A | Does reranking help on a freshly generated pool? (Stage 4's question, asked again) |
-| D − C | Does reranking still help once the pool is guided? |
-| C − A | Does guided generation beat unguided generation? |
-| D − B | Does guidance plus reranking beat reranking alone? |
-| E − A | Does perturbation with no accessibility signal change anything? |
-| C − E | Is any gain due to accessibility *information* rather than perturbation? |
+| Comparison | Question | Mean diff (Å) | 95% CI | Median | Better / unchanged / worse | Selection changed |
+| --- | --- | --- | --- | --- | --- | --- |
+| B − A | Does reranking help on a fresh pool? | −0.0264 | [−0.0679, +0.0032] | +0.0000 | 3 / 11 / 1 | 6 |
+| D − C | Does reranking help on a guided pool? | −0.0012 | [−0.0125, +0.0102] | +0.0000 | 2 / 12 / 1 | 5 |
+| C − A | Does guided generation beat unguided? | −0.0141 | [−0.0451, +0.0104] | +0.0002 | 5 / 6 / 4 | 4 |
+| D − B | Does guidance plus reranking beat reranking alone? | +0.0112 | [−0.0375, +0.0591] | −0.0002 | 2 / 7 / 6 | 6 |
+| E − A | Does uninformative perturbation change anything? | −0.0089 | [−0.0302, +0.0079] | +0.0015 | 2 / 11 / 2 | 5 |
+| C − E | Is any gain due to correct accessibility? | −0.0052 | [−0.0503, +0.0365] | −0.0013 | 4 / 7 / 4 | 5 |
 
-### The mechanism contrasts
+Every interval spans zero.
 
-Per structure rather than per selection: `rmsd(arm) − rmsd(control)`, paired on (protein, seed, sample), averaged per
-protein and bootstrapped over proteins (10,000 resamples). Pairing cuts the noise from 0.195 Å to 0.0117 Å.
+### 2.4 Paired contrasts, accessibility loss and geometry
 
-| Contrast | Asks |
-| --- | --- |
-| `control2 − control` | The noise floor. Read first: if it does not span zero, the others are uninterpretable. |
-| `chi − control` | Does guidance change structures? |
-| `chi − shuffled` | Is any change due to accessibility information? |
-| `shuffled − control` | Does mere perturbation change structures? |
+| Arm | `L_access_v2` | `L_access` (V1) | Cα–Cα outliers per structure | Cα clashes per structure |
+| --- | --- | --- | --- | --- |
+| `control` | 0.00882 | 0.01799 | 0.39 | 1.55 |
+| `control2` | 0.00882 | 0.01799 | 0.39 | 1.55 |
+| `chi` | 0.00788 | 0.01794 | 0.42 | 1.57 |
+| `shuffled` | 0.00879 | 0.01801 | 0.34 | 1.56 |
 
-**Decision rule** (fixed in advance): guidance works only if both `chi − control` and `chi − shuffled` exclude zero in
-the improving direction. If `chi − control` does not, guidance does not improve structures at this parameterisation.
+| Paired contrast | n | Mean Δ RMSD (Å) | 95% CI |
+| --- | --- | --- | --- |
+| `chi − control` | 15 | +0.00382 | [−0.00361, +0.01554] |
+| `chi − shuffled` | 15 | +0.00433 | [−0.00678, +0.02103] |
+| `shuffled − control` | 15 | −0.00051 | [−0.00566, +0.00364] |
 
-## 2. What we got
+No structure out of 1,500 had a peptide C–N outlier (the pre-registered geometry gate).
 
-### Noise floor
+### 2.5 Best-of-25 structural accuracy (pending)
 
-    control2 - control    n=15   mean +0.00000 A   [95% CI +0.00000, +0.00000]
+The research plan's central test is whether the guided pool *contains* a more accurate structure than the unguided pool,
+regardless of which one a selection rule picks:
 
-`control2` is bit-identical to `control`: the same RMSD to 4 dp, the same `L_access_v2` to 5 dp, the same outlier and
-clash counts. Within one job on one node the sampler is deterministic given its seed, so the paired contrasts have no
-noise floor under them and can be read directly. This is not a claim of reproducibility across nodes, which no
-comparison here relies on.
+$$
+\Delta\mathrm{RMSD}_{\mathrm{best}} = \min_{j=1,\dots,25}\mathrm{RMSD}_{C,j} \;-\; \min_{j=1,\dots,25}\mathrm{RMSD}_{A,j}
+$$
 
-### Conditions
+per protein, summarised over proteins. **This has not been computed.** The condition tables record the best-of-25 only
+for the baseline pool of each comparison (`rmsd_oracle`), not for the guided pool.
+[followup_pools.py](scripts/followup_pools.py) computes it from the three scored pools, together with real-SASA
+accessibility error for each arm, without generating new structures. Its results will be added here.
 
-    condition                        n   mean selected RMSD (A)   95% CI
-    A  unguided, confidence         15          1.5737           [0.8106, 2.7844]
-    B  unguided, reranked           15          1.5473           [0.7868, 2.7594]
-    C  guided, confidence           15          1.5596           [0.7895, 2.7888]
-    D  guided, reranked             15          1.5584           [0.7902, 2.7819]
-    E  shuffled-guided, confidence  15          1.5648           [0.8074, 2.7656]
+## 3. Discussion
 
-These intervals are wide because they reflect how different the 15 proteins are from each other, not the precision of
-any comparison. The paired differences below are the test.
+### Effect of guidance on accessibility agreement
 
-### Comparisons
+Guidance reduced `L_access_v2`, the V2 accessibility MSE it optimises, by 10.7% (0.00882 → 0.00788). The shuffled arm,
+with the same lever and magnitude but a permuted target, reduced it by 0.3%. The correction therefore responded to the
+correct residue assignments rather than acting as generic side-chain perturbation. The V1 loss, which reads Cα only,
+changed little (0.01799 → 0.01794), as expected for a correction that does not move Cα. Whether accessibility computed
+by conventional SASA, or measured experimentally, improved by a similar amount has not been established; the real-SASA
+comparison in §2.5 addresses the former.
 
-    comparison     mean diff (A)        95% CI        median   better/unchanged/worse   choice changed
-    B - A            -0.0264      [-0.0679, +0.0032]  +0.0000        3/11/1                  6
-    D - C            -0.0012      [-0.0125, +0.0102]  +0.0000        2/12/1                  5
-    C - A            -0.0141      [-0.0451, +0.0104]  +0.0002        5/6/4                   4
-    D - B            +0.0112      [-0.0375, +0.0591]  -0.0002        2/7/6                   6
-    E - A            -0.0089      [-0.0302, +0.0079]  +0.0015        2/11/2                  5
-    C - E            -0.0052      [-0.0503, +0.0365]  -0.0013        4/7/4                   5
+### Effect of guidance on structural accuracy
 
-Every interval spans zero. "Unchanged" means within 0.01 Å. "Choice changed" counts proteins where the two conditions
-selected different structures.
+No statistically significant change in Cα RMSD was observed. The paired `chi − control` contrast was +0.0038 Å, in the
+unfavourable direction, with an interval spanning zero; C − A was −0.0141 Å, also spanning zero, with 5 proteins better,
+6 unchanged and 4 worse. Improved agreement with the accessibility model did not translate into improved Cα RMSD under
+the tested configuration.
 
-### Mechanism
+One likely contributor is the mismatch between what guidance changes and what is measured: χ rotations do not move Cα, so
+any RMSD change must arise indirectly through later denoising steps. Side-chain accuracy has not been evaluated.
 
-    arm        L_access_v2   L_access   Ca outliers   clashes
-    control      0.00882      0.01799      0.39        1.55
-    control2     0.00882      0.01799      0.39        1.55
-    chi          0.00788      0.01794      0.42        1.57
-    shuffled     0.00879      0.01801      0.34        1.56
+Reranking (B − A, −0.0264 Å) was the largest effect in the table but also spans zero. It changed the selected structure
+for 6 of 15 proteins while leaving 11 within 0.01 Å.
 
-    chi - control        n=15   mean +0.00382 A   [95% CI -0.00361, +0.01554]
-    chi - shuffled       n=15   mean +0.00433 A   [95% CI -0.00678, +0.02103]
-    shuffled - control   n=15   mean -0.00051 A   [95% CI -0.00566, +0.00364]
+### Statistical resolution
 
-Geometry gate: 0 of 1,500 structures have a non-zero peptide C–N outlier count.
+The pre-registration estimated, from development data, that the campaign could resolve a paired effect of about
+0.0035 Å (standard error near 0.0009 Å over 15 proteins). The realised `chi − control` interval has a half-width of about
+0.0096 Å, roughly five times wider, so the campaign was less sensitive than planned. Effects of the size seen in pilot 6
+(about 0.003 Å) could not have been detected. Both values are below the 0.01 Å threshold at which Stage 4 treats an RMSD
+change as meaningful.
 
-## 3. What it means
+### Limitations
 
-**The mechanism does what it was built to do.** Guidance lowered its own objective (`L_access_v2`) by 10.7%, from
-0.00882 to 0.00788. The shuffled arm, with the same lever and the same magnitude but a scrambled target, lowered it by
-only 0.3%. So the side-chain changes are steered towards the correct accessibility profile, not merely perturbed. They
-cost nothing in geometry: no broken peptide bonds, and outlier and clash counts at control levels. V1's loss, which reads
-Cα only, barely moves (0.01799 → 0.01794), as expected for a correction that does not move Cα.
+- **Small sample.** 15 validation proteins; intervals are wide.
+- **Design choices made on validation proteins.** The lever, schedule and window were chosen in pilots on 1PTF_A and
+  7DU6_A, both in the validation set. Only the strength $f$ was selected on development proteins. The pre-registration's
+  statement that no validation protein informed a generating parameter applies to $f$ but not to these choices.
+- **Validation reused.** The validation set was also used for Stage 4's reranking weight and Stage 5's V1 metrics.
+- **Synthetic target.** The reference is RSA computed from the experimental structure, not CpK/tetrazine labelling data.
+- **One configuration.** A single strength ($f = 1.0$, the unselected fallback) and a single lever were evaluated.
+- **Evaluation mismatch.** Guidance acts on side chains; the evaluation is Cα RMSD. Side-chain accuracy and real-SASA
+  agreement have not yet been measured.
 
-**Structures do not get more accurate.** `chi − control` is +0.0038 Å, slightly in the wrong direction, with an
-interval spanning zero. By the pre-registered rule, guidance does not improve structures at this parameterisation. At
-the condition level, C − A is −0.0141 Å but spans zero, with 5 proteins better, 6 unchanged and 4 worse. Even its point
-estimate is under 1% of the typical selected RMSD (~1.56 Å).
+## 4. Conclusion
 
-**Reading this against the research plan.** The plan's strongest hoped-for result was that guided generation produces
-better structures, not just better choices. This campaign does not show that. Accessibility agreement improves, Cα
-accuracy does not, so at this setting the accessibility signal V2 is steered by does not carry Cα RMSD information. This
-is a working mechanism attached to a signal that does not move the backbone, not a broken mechanism.
+The guided sampler behaves as designed: it lowers its accessibility objective specifically in response to the correct
+profile, while preserving the measured backbone geometry. At the tested configuration this did not produce a detectable
+improvement in Cα RMSD, either in the selected structure or per structure. Under the pre-registered rule the outcome is
+negative, so Test A and Test B, the only splits not yet used in Stage 6, remain reserved: the pre-registration evaluates
+them only to confirm a positive validation result. Test A and Test B were inspected in Stage 3 and evaluated for
+reranking in Stage 4. The best-of-25 comparison (§2.5) is outstanding.
 
-Some reasons this setup could not have shown much, which are also what any next attempt would change:
+## 5. Tabulation and the Stage 4 baseline
 
-- **χ rotations cannot fix a wrong fold.** They never move Cα. Any RMSD change has to come indirectly, through later
-  denoising steps. This campaign tests side-chain refinement, not folding.
-- **Backbone levers were worse.** Backbone φ/ψ guidance made structures worse in every pilot
-  ([DEVELOPMENT.md](DEVELOPMENT.md#what-the-pilots-settled)), so the lever that could change RMSD directly has so far
-  only hurt it.
-- **The reference is synthetic RSA.** Real CpK/tetrazine labelling would measure something related but different.
-- **15 proteins, one strength.** The strength was the unselected fallback, and intervals over 15 proteins are wide.
-  The design could resolve an effect of about 0.0035 Å, which is itself inside the 0.01 Å "unchanged" tolerance.
+All condition tables are built by [build_condition_tables.py](scripts/build_condition_tables.py), so A–E differ only in
+pool and selection rule. Ranks are competition ranks (tied scores share a rank), winners are all candidates within
+10⁻⁹ of the best score, and a protein's outcome is the mean RMSD over its tied winners. Each pool is scored separately by
+[score_pools.py](scripts/score_pools.py), which runs the unmodified Stage 3 scorer. The accessibility input to reranking
+is the scorer's `ac_error` column, not `ac_rel_mae_1.4`; `rmsd_ca` is used for evaluation only.
 
-**Reranking is still the largest effect.** B − A (−0.0264 Å) is the biggest difference in the table, but its interval
-spans zero too. It changes the selected structure for 6 of 15 proteins while leaving 11 of 15 within 0.01 Å.
+Stage 4's reranking weight (0.1) is a selection weight applied to B and D. Stage 6's guidance strength ($f$, and the
+resulting displacement in Å) applies during generation to C, D and E. The two are unrelated.
 
-**What is not yet reported.** The plan's headline test is whether the *best* of the 25 guided candidates beats the best
-of the 25 unguided ones. The comparisons above use the *selected* structure, and the mechanism contrast uses every
-structure. `build_condition_tables.py` already computes each condition's best-of-25 RMSD (`rmsd_oracle`) in its
-comparison output, so a C-best minus A-best comparison needs only the campaign tables, which are still on the cluster
-under `/home/mlee116/stage6-runs/` and not yet committed.
-
-**Test A and Test B remain unspent.** The pre-registration runs them only to confirm a positive validation result.
-With a negative result there is nothing to confirm, and spending the only clean held-out split on it would remove the
-one way left to check a later positive result.
-
-## 4. How the tables are built
-
-Every condition's tables come from [build_condition_tables.py](scripts/build_condition_tables.py), so A–E differ only in
-their pool and selection rule, never in how a rank, a tie or an averaged outcome is computed. Before building C–E, the
-script reproduced the committed A/B tables over all 85 proteins: 2,125 candidate rows, 85 selections and the comparison
-summary, all identical.
-
-**Conventions**
-
-- **Rank** is a competition rank, `1 + (number of candidates scoring strictly higher)`, so tied scores share a rank.
-- **Winners** are all candidates within `TIE = 1e-9` of the best score. A protein's outcome is the mean RMSD over its tied
-  winners, never a new structure.
-- **Unchanged** means `|RMSD difference| <= 0.01 Å`.
-- **Lambda and scaling** come from Stage 4's [frozen rule](../stage4/results/frozen_rule.json). Nothing is hardcoded.
-
-**Where each column comes from** (`candidate_scores.csv` from Stage 3 scoring):
-
-| Column | Source | Note |
-| --- | --- | --- |
-| `rank_score` | `rank_score` | OpenFold3 confidence |
-| `accessibility_mae` | `ac_error` | **Not** `ac_rel_mae_1.4`, which is a different quantity |
-| `rmsd_ca` | `rmsd_ca` | Evaluation only; never an input to any rule |
-
-**Two different lambdas.** Stage 4's reranking `lambda = 0.1` is a weight in a *selection* score and applies to B and
-D. Stage 6's guidance strength is a *distance in ångströms* applied during generation, and applies to C, D and E. They
-share a letter and nothing else.
-
-**Scoring the pools.** Each of the three pools (`control`, `chi`, `shuffled`) is scored separately by
-[score_pools.py](scripts/score_pools.py) ([submit_score_pools.pbs](jobs/submit_score_pools.pbs)), which runs the
-unmodified Stage 3 scorer, so no condition gets a scoring path of its own.
-
-**Rebuilding and checking.** `--verify <dir>` rebuilds the tables and compares them cell by cell with those already
-committed:
-
-```bash
-python stage6/scripts/build_condition_tables.py \
-  --condition "A=stage3/scoring/results/development_validation/candidate_scores.csv+stage3/scoring/results/test/candidate_scores.csv,confidence,A_normal_openfold" \
-  --condition "B=stage3/scoring/results/development_validation/candidate_scores.csv+stage3/scoring/results/test/candidate_scores.csv,combined,B_normal_reranked" \
-  --compare B:A --structures-prefix A_normal_openfold/structures --verify stage6/results
-```
-
-The campaign's own tables are built by [submit_condition_tables.pbs](jobs/submit_condition_tables.pbs), which runs this
-verification first. The mechanism contrast comes from [analyse_campaign.py](scripts/analyse_campaign.py).
-
-## 5. The 85-protein A/B baseline from Stage 4
-
-The committed tables in [results/](results/) are Stage 4's candidates (85 proteins, 25 original candidates each),
-re-tabulated with the shared code. They are the wider baseline and the fixed point the code had to reproduce. They are
-**not** the control for the guided runs, which is the regenerated `control` arm above.
-
-| Condition | Files | Selection |
-| --- | --- | --- |
-| A: normal OpenFold3 | `A_normal_openfold/candidate_rankings.csv`, `selected_candidates.csv` | Highest `rank_score` |
-| B: normal + reranking | `B_normal_reranked/candidate_rankings.csv`, `selection_comparison.csv`, `comparison_summary.csv` | Highest `z(confidence) − 0.1 × z(accessibility MAE)` |
-
-A's table includes every original confidence score and rank, `is_rank_1` for the supplied rank-1 candidate, and
-`is_A_winner` for all candidates tied within the tolerance. B records every combined score, rank and winner flag. Both
-point to the same original CIFs (kept locally, not committed); no structure is regenerated for B. `B_minus_A < 0`
-means reranking improves selection; the oracle is the best of the 25.
-
-[Baseline figure](results/B_normal_reranked/plots/stage6_baseline.png): one dot per protein, black bar = median with
-bootstrap interval, negative favours B, symmetric-log axis. On Test A/B: 3 better, 35 unchanged, 2 worse; median change
-0; mean −0.164 Å with a 95% interval spanning zero. Improvement is not established for the typical protein or
-conclusively for the average. Lambda was selected on validation only, and Test A/B were inspected in earlier stages.
-See [Stage 4](../stage4/README.md).
-
-To redraw it (needs the Stage 3 `accessfold` package, NumPy, SciPy and Matplotlib), from the repository root:
-
-```bash
-python stage6/scripts/plot_stage6_baseline.py --results stage4/results/rerank_per_protein.csv --expect-lambda 0.1 --out <local_plot_folder>
-```
-
-Keep CIFs, confidence JSONs, full run outputs and SVG copies local; commit compact tables and PNG figures only.
+The committed tables in [results/](results/) re-tabulate Stage 4's 85-protein A/B baseline with the shared code. Before
+building C–E, [submit_condition_tables.pbs](jobs/submit_condition_tables.pbs) reproduced them exactly (2,125 candidate
+rows, 85 selections and the comparison summary). They serve as a consistency check and wider baseline, not as the control
+for guided runs. The Stage 4 results themselves are documented in [Stage 4](../stage4/README.md); the baseline figure is
+[stage6_baseline.png](results/B_normal_reranked/plots/stage6_baseline.png).
 
 ---
 
-# Appendix: should Stage 4's frozen lambda be reopened?
+## Appendix: sensitivity of the Stage 4 reranking weight
 
-Exploratory, on already-spent splits only. Nothing here selects a lambda, evaluates a held-out split or
-touches `stage4/results/frozen_rule.json`. Test A and Test B were not read.
+*Exploratory, on already-used splits, and separate from the pre-registered Stage 6 conclusions. Nothing here changes the
+frozen rule ([frozen_rule.json](../stage4/results/frozen_rule.json)); Test A and Test B were not read.*
 
-Stage 4 froze lambda = 0.1 by a one-standard-error rule on 15 validation proteins. Its tuning curve suggested
-much larger effects at large lambda, so the question was whether the freeze had been too conservative.
+**Motivation.** Stage 4 froze the reranking weight at λ = 0.1 by a one-standard-error rule on 15 validation proteins. Its
+development curve suggested much larger gains at larger λ, so the question was whether the freeze was too conservative.
 
-## Development (30 proteins, the split the curve came from)
+**Findings.** Mean (and median) change in selected RMSD relative to confidence-only selection, Å:
 
-    lambda   mean (A)              median (A)             better/unch/worse
-    0.1      +0.033 [-0.033,+0.136] +0.000                 3/24/3
-    1.0      -0.283 [-0.688,+0.012] -0.013                15/12/3
-    2.0      -0.593 [-1.364,-0.031] -0.017 [-0.032,-0.003] 17/8/5
-    4.0      -0.591 [-1.362,-0.029] -0.019 [-0.048,-0.006] 18/7/5
+| λ | Development (30 proteins) | Validation, Stage 6 pools (15 proteins) |
+| --- | --- | --- |
+| 0.1 | +0.033 [−0.033, +0.136]; median +0.000 | — |
+| 1.0 | −0.283 [−0.688, +0.012]; median −0.013 | −0.036 [−0.069, −0.008]; median −0.003 |
+| 2.0 | −0.593 [−1.364, −0.031]; median −0.017 | −0.038 [−0.073, −0.008]; median −0.003 |
+| 4.0 | −0.591 [−1.362, −0.029]; median −0.019 | +0.040 [−0.070, +0.223]; median −0.024 |
+| 8.0 | — | +0.042 [−0.069, +0.226]; median −0.026 |
 
-The curve plateaus at lambda >= 2 because it converges on `delta_access_alone` exactly (-0.593): at that point
-OpenFold3 confidence contributes nothing and candidates are ranked purely by accessibility agreement. On
-development that captured 82% of the mean oracle gain (-0.593 of -0.725) while the shuffled-accessibility
-control gave +0.053, i.e. nothing. That looked like a strong result.
+As λ grows, accessibility increasingly dominates the combined score, although confidence still contributes at any finite
+λ. On development, the mean at λ = 2 equalled that of accessibility-only ranking (−0.593 Å), about 82% of the mean
+oracle gain (−0.725 Å), while shuffled accessibility gave +0.053 Å. On validation pools generated after the rule was
+frozen, the pattern was not replicated: at λ = 4–8 the mean was positive, recovering −20.9% of the available oracle
+gain.
 
-## Validation, replicated on the Stage 6 pools (structures generated after the rule was frozen)
+**Sensitivity to individual proteins.** Each split's mean is dominated by one protein, in opposite directions: 2H36_A on
+development (−9.62 Å; without it the λ = 2 mean halves to −0.282 Å) and 3T6P_A on validation (+1.228 Å, which makes the
+mean positive). The effect appears as occasional rescue of a badly wrong selection rather than a consistent shift, so
+the development improvement is sensitive to influential proteins and was not consistently replicated. Medians are stable
+near −0.02 Å on both splits, but the validation intervals touch zero.
 
-    lambda   mean (A)              median (A)
-    1.0      -0.036 [-0.069,-0.008] -0.003 [-0.067,+0.000]
-    2.0      -0.038 [-0.073,-0.008] -0.003 [-0.067,+0.000]
-    4.0      +0.040 [-0.070,+0.223] -0.024 [-0.067,+0.000]
-    8.0      +0.042 [-0.069,+0.226] -0.026 [-0.067,+0.000]
-
-It does not replicate. At the plateau the mean has the WRONG SIGN and captures -20.9% of the available oracle
-gain, against +82% on development.
-
-## Why the development result was an artifact
-
-Both splits' means are carried by one protein, in opposite directions:
-
-    development  2H36_A  -9.62 A   drop it and the mean halves, -0.593 -> -0.282
-    validation   3T6P_A  +1.228 A  it is what turns the validation mean positive
-
-The mechanism is not a mean shift. It is an occasional rescue of a catastrophically wrong pick, and whether a
-split contains such a protein decides the sign of its mean. Thirty proteins is not enough to average that out.
-The median is stable at about -0.02 A on both splits but its validation CI touches zero, and -0.02 A is not a
-practically meaningful improvement.
-
-## Decision
-
-Do NOT re-freeze and do NOT spend Test A on reranking. The large-lambda effect that motivated reopening is a
-development artifact. lambda = 0.1 was conservative, and correctly so.
-
-Note that lambda = 1-2 on validation does show mean -0.036 A with a CI excluding zero. That is not a basis for
-anything: it was found by scanning six lambda values on a split that is already twice spent (lambda selection
-in Stage 4, then the Stage 6 campaign), it is not where the development curve pointed, and 0.036 A is within
-the range this design cannot distinguish from noise.
-
-Test A and Test B remain unspent.
+**Decision.** λ = 0.1 is retained, and Test A is not used to evaluate a revised weight. The validation means at λ = 1–2 (−0.036 Å, with
+intervals excluding zero) are exploratory: they were found by examining several λ values on a split already used twice,
+they do not follow the development curve, and 0.036 Å is within the range this design cannot distinguish from noise.

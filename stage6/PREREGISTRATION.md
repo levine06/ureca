@@ -48,7 +48,7 @@ That last number is **not** a result. It rests on 2 structures per arm on 2 prot
   unguided pool**, and it supplies **both A and B** of the deliverable: A is that pool under the confidence rule, B is
   the same pool under the combined rule. Nothing is generated for B.
 
-  It is regenerated rather than reused because the committed A/B tables are Stage 4's candidates, and [DEVELOPMENT.md](DEVELOPMENT.md#step-1-log-the-loss-during-diffusion)
+  It is regenerated rather than reused because the committed A/B tables are Stage 4's candidates, and [DEVELOPMENT.md](DEVELOPMENT.md#1-implementation-validation)
   records that reruns differ from those originals even at the same seed — different code revision, different
   checkpoint load, different MSA. Reusing them would mean C was compared against a pool produced under conditions that
   no longer exist, so any difference would confound guidance with everything else that changed in between. Regenerating
