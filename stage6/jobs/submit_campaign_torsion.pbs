@@ -1,0 +1,130 @@
+#!/bin/bash
+# Stage 6 A-E regeneration with the phi/psi lever, at a strength calibrated per protein.
+#
+# WHY THIS EXISTS. The chi campaign answered Stage 6's central question -- does guided generation improve the best
+# structure generated, rather than merely which one is selected -- with a clean null (best-of-25 chi - control
+# -0.0006 A, CI [-0.0046, +0.0040]). But it answered it with an instrument that could not register the quantity: the
+# chi lever moved the backbone 0.056 A, and the shuffled control moved it the same 0.056 A, so the guided and
+# unguided pools were indistinguishable at the backbone level. The gradient probe then showed, independently, that
+# the accessibility objective's gradient DOES point toward better backbones and that the step used was about an
+# order of magnitude too small. This run tests the question with a lever that can move what is being measured.
+#
+# WHY VALIDATION AND NOT DEVELOPMENT. V2 is fitted on the 30 development proteins (stage5/fit_accessibility_v2.py
+# trains its loss over `dev`). A V2-guided campaign scored on development would be measuring the forward model on
+# its own training data. The 15 validation proteins are never optimised against in that fit, their control pools
+# already exist from the chi campaign, and the Stage 3 test splits stay untouched for the final claim.
+#
+# WHY PER-PROTEIN STRENGTH. --relative-fraction is not in angstroms: it scales each guided step by the sampler's own
+# motion. The displacement it produces varies 35x across proteins (stage6/results/pilot_displacement), so one global
+# fraction would leave some proteins untouched and destroy others. The pilot measured, per protein, the slope
+# k = displacement / fraction; this job sets fraction = TARGET / k.
+#
+# THE TARGET. The gradient probe put the V2-driven optimum at 0.25-0.50 A of net backbone displacement, harmful by
+# 1.0 A. TARGET is 0.30 A, the middle of that band, since overshoot is the expensive error.
+#
+# THE CAP. Displacement is linear in fraction only below an instability between 1.0 and 2.0, where guidance outruns
+# the prior and ~60 applications compound into a runaway (every protein destroyed at 2.0: 2.9-16.5 A). Proteins with
+# a small k would need a fraction past that cliff to reach the target; they are capped instead. Every one of them is
+# a near-perfect structure that the probe says guidance cannot help anyway, so the cap binds nowhere that matters.
+#
+#   qsub stage6/jobs/submit_campaign_torsion.pbs
+#
+#PBS -N stage6_camp_tors
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-74
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=20:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/campaign_torsion}
+CACHE=/home/mlee116/stage6-runs/msa_cache
+CALIB=${CALIB:-stage6/results/pilot_displacement/calibration.csv}
+TARGET=${TARGET:-0.30}
+CAP=${CAP:-0.80}
+THREADS=${NCPUS:-8}
+export OMP_NUM_THREADS=$THREADS MKL_NUM_THREADS=$THREADS
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs" /home/mlee116/stage6-runs/logs
+
+IDX=${PBS_ARRAY_INDEX:-0}
+# 15 proteins x 5 seeds = 75 elements, ordered shortest first so trouble shows up cheaply. Seeds and sample count
+# match the control pool exactly, so every guided structure pairs with an unguided one from the same seed.
+read -r ENTRY SEED NRES SHA <<<"$($PY -I -c "
+import csv, hashlib
+SEEDS=[42, 7, 123, 2024, 31337]
+rows=[(r['pdb_id']+'_'+r['label_chain_id'], r['sequence']) for r in csv.DictReader(open('stage1/datasets/validation.csv'))]
+rows.sort(key=lambda t: len(t[1]))
+e,s = rows[$IDX // len(SEEDS)]
+print(e, SEEDS[$IDX % len(SEEDS)], len(s), hashlib.sha256(s.encode()).hexdigest())
+")"
+# `read <<<"$(...)"` does NOT fail when the command substitution fails: an empty substitution is still one (empty)
+# line, so read returns 0 and leaves the variables empty. The emptiness has to be checked explicitly.
+[ -n "$ENTRY" ] && [ -n "$SEED" ] && [ -n "$SHA" ] || { echo "FATAL: could not resolve element $IDX"; exit 1; }
+
+# Per-protein strength from the measured slope. Fails loudly rather than falling back to a default: a silent default
+# would reintroduce exactly the single-global-strength error this job exists to avoid.
+read -r FRACTION KVAL CAPPED <<<"$($PY -I -c "
+import csv, sys
+rows={r['entry']: r for r in csv.DictReader(open('$CALIB'))}
+r = rows.get('$ENTRY')
+if r is None:
+    sys.exit('no calibration row for $ENTRY in $CALIB')
+k = float(r['k'])
+want = $TARGET / k
+print(f'{min(want, $CAP):.4f}', f'{k:.4f}', 'CAPPED' if want > $CAP else 'ok')
+")"
+# Same trap as above, and it matters more here: an empty FRACTION would be passed to --relative-fraction as a
+# missing argument, and the run would either die obscurely or silently take a default strength -- which is the exact
+# single-global-strength error the per-protein calibration exists to remove.
+[ -n "$FRACTION" ] && [ -n "$KVAL" ] || { echo "FATAL: no calibrated strength for $ENTRY in $CALIB"; exit 1; }
+
+MSA="$CACHE/$SHA.npz"
+[ -f "$MSA" ] || { echo "FATAL: no cached MSA for $ENTRY at $MSA"; exit 1; }
+
+echo "=== $(date) host $(hostname) element $IDX  $ENTRY seed $SEED ($NRES res) ==="
+echo "    k=$KVAL  target=${TARGET} A  fraction=$FRACTION  ($CAPPED)"
+
+FAILED=0
+run_arm () {
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/seed_$SEED/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds "$SEED" --num-diffusion-samples 5 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" \
+        > "$OUT/logs/${ENTRY}_seed${SEED}_${label}.log" 2>&1
+    local rc=$?
+    local n=$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)
+    # OpenFold3's runner catches per-query failures and still exits 0, so rc alone is not success.
+    if [ $rc -eq 0 ] && [ "$n" -gt 0 ]; then touch "$dir/.done"; else FAILED=$((FAILED + 1)); fi
+    printf "  %-9s rc=%s  %ss  %s structures%s\n" "$label" "$rc" "$((SECONDS-t0))" "$n" \
+        "$([ "$n" -eq 0 ] && echo '   <-- FAILED (no output)')"
+}
+
+GUIDE=(--model v2 --lever torsion --schedule relative --relative-fraction "$FRACTION"
+       --guide-fraction 0.3 --repair-steps 20)
+
+# The control is regenerated here rather than reused from the chi campaign. Reuse would have been defensible --
+# same sampler, seeds, sample count and MSA -- and would have saved 375 predictions, but it would have made every
+# contrast in this campaign depend on structures produced in a different run, months earlier, on different nodes.
+# Regenerating keeps the whole A-E comparison internal to one campaign.
+run_arm control  --model v2 --step-rms 0
+# A SECOND control, byte-identical in settings and seed to the first. Any difference between `control` and
+# `control2` is irreducible run-to-run nondeterminism (threaded BLAS reduction order, allocation, separate
+# processes), not an experimental effect. It is the floor that `torsion - control` has to clear to mean anything,
+# measured rather than assumed, and it has to be measured in THIS campaign for the same reason the control does.
+run_arm control2 --model v2 --step-rms 0
+run_arm torsion  "${GUIDE[@]}"
+run_arm shuffled "${GUIDE[@]}" --shuffle-seed "$SEED"
+
+# NOT `RC=$?`: the last command inside run_arm is a printf, so $? would be the printf's status and every element
+# would report success. OpenFold3's runner also catches per-query failures and still exits 0, so the arm's own exit
+# code is not sufficient either -- run_arm counts an arm as failed when it produced no structures.
+echo "=== $(date) $ENTRY seed $SEED done, $FAILED arm(s) failed ==="
+exit $FAILED

@@ -9,12 +9,15 @@
 #      not comparable to A/B and the job stops here rather than producing a table that looks authoritative.
 #
 #   2. BUILD.  A-E over the 15 validation proteins, each condition a pool plus a rule:
-#        A control pool,  confidence        C chi pool,      confidence        E shuffled pool, confidence
-#        B control pool,  combined          D chi pool,      combined
+#        A control pool,  confidence        C guided pool,   confidence        E shuffled pool, confidence
+#        B control pool,  combined          D guided pool,    combined
+#      The guided arm defaults to `chi`; the phi/psi campaign passes GUIDED=torsion with its own POOLS and OUT.
 #      B and D generate nothing; they re-rank A's and C's structures. Six comparisons: B:A and D:C isolate the
 #      rule, C:A and D:B isolate the pool, E:A is the shuffled-guidance control, C:E is guidance against shuffle.
 #
 #   qsub stage6/jobs/submit_condition_tables.pbs
+#   qsub -v POOLS=/home/mlee116/stage6-runs/pools_torsion,OUT=/home/mlee116/stage6-runs/tables_torsion,GUIDED=torsion \
+#        stage6/jobs/submit_condition_tables.pbs
 #
 #PBS -N stage6_tables
 #PBS -P as_sbs_richard.she
@@ -29,6 +32,8 @@ REPO=/home/mlee116/ureca
 PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
 POOLS=${POOLS:-/home/mlee116/stage6-runs/pools}
 OUT=${OUT:-/home/mlee116/stage6-runs/tables}
+GUIDED=${GUIDED:-chi}          # the guided arm supplying conditions C and D
+[ -f "$POOLS/$GUIDED/scores/candidate_scores.csv" ] || { echo "FATAL: no scores for guided arm '$GUIDED' under $POOLS"; exit 1; }
 cd "$REPO" || exit 1
 mkdir -p "$OUT/logs" "$OUT/verify"
 
@@ -52,8 +57,8 @@ echo "=== $(date) step 2: build A-E over the validation pools ==="
 $PY stage6/scripts/build_condition_tables.py \
     --condition "A=$POOLS/control/scores/candidate_scores.csv,confidence" \
     --condition "B=$POOLS/control/scores/candidate_scores.csv,combined" \
-    --condition "C=$POOLS/chi/scores/candidate_scores.csv,confidence" \
-    --condition "D=$POOLS/chi/scores/candidate_scores.csv,combined" \
+    --condition "C=$POOLS/$GUIDED/scores/candidate_scores.csv,confidence" \
+    --condition "D=$POOLS/$GUIDED/scores/candidate_scores.csv,combined" \
     --condition "E=$POOLS/shuffled/scores/candidate_scores.csv,confidence" \
     --compare B:A=B_vs_A --compare D:C=D_vs_C --compare C:A=C_vs_A \
     --compare D:B=D_vs_B --compare E:A=E_vs_A --compare C:E=C_vs_E \

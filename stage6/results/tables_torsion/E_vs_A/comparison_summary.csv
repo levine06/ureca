@@ -1,0 +1,2 @@
+group,n_proteins,median_E_minus_A,median_lo,median_hi,mean_E_minus_A,mean_lo,mean_hi,n_E_better,n_unchanged,n_E_worse,n_choice_changed,mean_A_rmsd,mean_E_rmsd,mean_oracle_rmsd,mean_oracle_minus_A
+Validation,15,0.007335102105336944,-0.04865592341881486,0.05970379921443503,-0.0015854616371612895,-0.051078440156185984,0.046621872734628436,7,1,7,10,1.5737122393344747,1.5721267776973133,1.3730046255794461,-0.2007076137550286

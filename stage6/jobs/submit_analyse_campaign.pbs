@@ -1,0 +1,37 @@
+#!/bin/bash
+# Stage 6 mechanism analysis: does guidance move structures towards the truth, independently of whether any
+# selection rule can exploit it?  Two endpoints, both paired on (protein, seed, sample) and bootstrapped over
+# PROTEINS rather than structures, because structures within a protein are not independent:
+#
+#   1. the pooled paired contrast, which averages over all 25 structures per protein, and
+#   2. best-of-N containment, which depends only on the pool's best member -- the Stage 6 question proper, and the
+#      number directly comparable to the chi campaign's -0.0006 A [-0.0046, +0.0040].
+#
+# The decision rule in stage6/PREREGISTRATION.md was written for the chi campaign. It is applied here unchanged,
+# which is the right way round -- but the phi/psi campaign was NOT itself pre-registered, and the write-up says so.
+#
+#   qsub stage6/jobs/submit_analyse_campaign.pbs
+#   qsub -v RUNS=/home/mlee116/stage6-runs/campaign_torsion,OUT=stage6/results/campaign_torsion,GUIDED=torsion \
+#        stage6/jobs/submit_analyse_campaign.pbs
+#
+#PBS -N stage6_analyse
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=4:mem=32gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+cd "$REPO" || exit 1
+echo "=== $(date) host $(hostname) ==="
+
+"$PY" stage6/scripts/analyse_campaign.py \
+    --runs "${RUNS:-/home/mlee116/stage6-runs/campaign}" \
+    --guided "${GUIDED:-chi}" \
+    --out "${OUT:-/home/mlee116/stage6-runs/campaign/analysis}"
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC

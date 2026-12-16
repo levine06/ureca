@@ -1,0 +1,83 @@
+#!/bin/bash
+# Stage 6 calibration pilot: how much net backbone displacement does the phi/psi lever produce at each strength?
+#
+# Generates ONLY the guided arms. The unguided side of the contrast is the existing control pool from the chi
+# campaign, which was produced with the same sampler, seeds and sample count, so guided sample i pairs with control
+# sample i. Nothing here touches an experimental structure, so this calibration leaks no accuracy information.
+#
+# Four validation proteins spanning 88-363 residues: the lever arm of a phi/psi rotation grows with the length of
+# the downstream chain, so the strength -> displacement conversion may well be length dependent, and a pilot on one
+# size would not reveal that.
+#
+#   qsub stage6/jobs/submit_pilot_displacement.pbs
+#
+#PBS -N stage6_pilot_disp
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=06:00:00
+#PBS -j oe
+#PBS -J 0-3
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/pilot_displacement}
+THREADS=8
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs" /home/mlee116/stage6-runs/logs
+
+IDX=${PBS_ARRAY_INDEX:-0}
+# Default sweep: four proteins spanning 88-363 residues, wide logarithmic strength range. Both can be overridden,
+#   qsub -v ENTRIES="3T6P_A 5JJO_A 7EHF_A",FRACTIONS="0.25 0.5",OUT=... -J 0-2 <this file>
+# which is how the follow-up on high-baseline-error proteins is run: the first sweep had only one such protein
+# (5BOI_A), so every number the campaign depends on rested on it alone.
+read -r -a ENTRIES <<<"${ENTRIES:-1PTF_A 2NVH_A 5BOI_A 6F4C_A}"
+read -r -a FRACTIONS <<<"${FRACTIONS:-0.1 0.25 0.5 1.0 2.0}"
+[ "$IDX" -lt "${#ENTRIES[@]}" ] || { echo "FATAL: index $IDX past ${#ENTRIES[@]} entries"; exit 1; }
+ENTRY=${ENTRIES[$IDX]}
+SEED=42
+# Same MSA the control pool was produced with, resolved the same way the campaign resolves it (by sequence SHA from
+# the Stage 6 cache). A different MSA would change the prediction and make the guided/control contrast meaningless.
+CACHE=/home/mlee116/stage6-runs/msa_cache
+SHA=$($PY -I -c "
+import csv, hashlib
+rows={r['pdb_id']+'_'+r['label_chain_id']: r['sequence'] for r in csv.DictReader(open('stage1/datasets/validation.csv'))}
+print(hashlib.sha256(rows['$ENTRY'].encode()).hexdigest())
+") || exit 1
+MSA="$CACHE/$SHA.npz"
+[ -f "$MSA" ] || { echo "FATAL: no cached MSA for $ENTRY at $MSA"; exit 1; }
+
+echo "=== $(date) host $(hostname) element $IDX  $ENTRY seed $SEED ==="
+
+run_arm () {
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    # Same seed and sample count as the control pool, so sample i pairs with control sample i.
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds "$SEED" --num-diffusion-samples 5 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" \
+        > "$OUT/logs/${ENTRY}_${label}.log" 2>&1
+    local rc=$?
+    local n=$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)
+    # OpenFold3's runner catches per-query failures and still exits 0, so rc alone is not success.
+    [ $rc -eq 0 ] && [ "$n" -gt 0 ] && touch "$dir/.done"
+    printf "  %-14s rc=%s  %ss  %s structures%s\n" "$label" "$rc" "$((SECONDS-t0))" "$n" \
+        "$([ "$n" -eq 0 ] && echo '   <-- FAILED (no output)')"
+}
+
+# phi/psi lever with V2. The chi campaign ran --relative-fraction 1.0 and produced 0.056 A of backbone displacement,
+# but that number does not transfer: chi rotates 1-8 atoms while phi/psi swings the whole downstream chain, so the
+# same fraction should move the backbone far further. The sweep is therefore wide and logarithmic rather than centred
+# on anything, and it starts well below the chi campaign's setting.
+for F in "${FRACTIONS[@]}"; do
+    run_arm "tors${F}" --model v2 --lever torsion --schedule relative --relative-fraction "$F" \
+        --guide-fraction 0.3 --repair-steps 20
+done
+
+RC=$?
+echo "=== $(date) $ENTRY done rc=$RC ==="
+exit $RC

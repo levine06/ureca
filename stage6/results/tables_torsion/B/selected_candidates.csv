@@ -1,0 +1,16 @@
+entry,split,selected_candidates,n_tied_winners,rmsd_B
+1JN3_A,validation,"[""seed_2024/1JN3_A_seed_2024_sample_1_model.cif""]",1,1.1390867151319495
+1PTF_A,validation,"[""seed_123/1PTF_A_seed_123_sample_3_model.cif""]",1,0.6192574569086058
+2A4V_A,validation,"[""seed_7/2A4V_A_seed_7_sample_4_model.cif""]",1,0.6709456633897541
+2NVH_A,validation,"[""seed_7/2NVH_A_seed_7_sample_3_model.cif""]",1,0.854374994034701
+3DLT_A,validation,"[""seed_123/3DLT_A_seed_123_sample_5_model.cif""]",1,0.8175821810661734
+3T6P_A,validation,"[""seed_31337/3T6P_A_seed_31337_sample_3_model.cif""]",1,9.062888569891399
+4DXZ_A,validation,"[""seed_42/4DXZ_A_seed_42_sample_1_model.cif""]",1,0.4519131800260824
+5BOI_A,validation,"[""seed_7/5BOI_A_seed_7_sample_3_model.cif""]",1,1.452878983286432
+5JJO_A,validation,"[""seed_7/5JJO_A_seed_7_sample_2_model.cif""]",1,2.810025955677236
+6F4C_A,validation,"[""seed_123/6F4C_A_seed_123_sample_5_model.cif""]",1,0.40502475754813927
+6SRL_A,validation,"[""seed_7/6SRL_A_seed_7_sample_2_model.cif""]",1,1.3806881505727575
+6YZE_A,validation,"[""seed_42/6YZE_A_seed_42_sample_4_model.cif""]",1,0.9363765617244564
+7DU6_A,validation,"[""seed_123/7DU6_A_seed_123_sample_2_model.cif""]",1,0.3700017954543162
+7EHF_A,validation,"[""seed_123/7EHF_A_seed_123_sample_3_model.cif""]",1,1.5440014836674039
+8PAZ_A,validation,"[""seed_31337/8PAZ_A_seed_31337_sample_3_model.cif""]",1,0.6942433646177812

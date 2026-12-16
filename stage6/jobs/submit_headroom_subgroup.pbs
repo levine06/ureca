@@ -1,0 +1,22 @@
+#!/bin/bash
+# Post-hoc: does the phi/psi null disappear on the proteins that actually had room to improve?
+# Reads two committed CSVs and generates nothing.
+#
+#   qsub stage6/jobs/submit_headroom_subgroup.pbs
+#
+#PBS -N stage6_headroom
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=1:mem=4gb
+#PBS -l walltime=00:10:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+cd /home/mlee116/ureca || exit 1
+echo "=== $(date) host $(hostname) ==="
+/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python \
+    stage6/scripts/headroom_subgroup.py --threshold "${THRESHOLD:-1.0}"
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC

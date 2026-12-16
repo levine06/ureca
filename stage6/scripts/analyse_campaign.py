@@ -41,7 +41,7 @@ from differentiable_accessibility import accessibility as access_v1     # noqa: 
 from fit_accessibility_v2 import predicted as all_atoms                 # noqa: E402
 
 CIF_CACHE = Path("/home/mlee116/accessibility-run/accessfold/cif_cache")
-ARMS = ("control", "control2", "chi", "shuffled")
+ARMS = ("control", "control2", "chi", "shuffled")      # rebound by main() when --guided names another lever
 TOL = 0.01                           # Stage 4's "unchanged" tolerance, in angstroms
 
 
@@ -112,7 +112,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", default="/home/mlee116/stage6-runs/campaign")
     ap.add_argument("--out", default="/home/mlee116/stage6-runs/campaign/analysis")
+    ap.add_argument("--guided", default="chi",
+                    help="name of the guided arm; the phi/psi campaign passes `torsion`. The decision rule below was "
+                         "pre-registered for the chi campaign -- reusing it unchanged is deliberate, but this run was "
+                         "not itself pre-registered and the write-up has to say so.")
     a = ap.parse_args()
+    global ARMS
+    G = a.guided
+    ARMS = ("control", "control2", G, "shuffled")
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
     with open(ROOT / "stage1" / "datasets" / "validation.csv") as fh:
@@ -135,26 +142,42 @@ def main():
     # distinguishable from zero, the paired design is sound and a non-zero chi - control means something. If it is
     # NOT, then run-to-run nondeterminism is on the same scale as the effect and no paired contrast here is
     # interpretable -- which is a finding about the measurement, and has to be known before the others are read.
-    for a_, b_ in (("control2", "control"), ("chi", "control"), ("chi", "shuffled"), ("shuffled", "control")):
+    for a_, b_ in (("control2", "control"), (G, "control"), (G, "shuffled"), ("shuffled", "control")):
         r = contrast(df, a_, b_, primary)
         results[r["contrast"]] = r
         print(f"  {r['contrast']:22s} n={r['n_proteins']:2d}  mean {r['mean']:+.5f} A  "
               f"[95% CI {r['lo']:+.5f}, {r['hi']:+.5f}]  {'excludes 0' if r['excludes_zero'] else 'spans 0'}")
 
     # ---- the pre-registered decision rule, applied mechanically --------------------------------------------------
-    c, s = results["chi - control"], results["chi - shuffled"]
+    c, s = results[f"{G} - control"], results[f"{G} - shuffled"]
     print("\n=== decision (stage6/PREREGISTRATION.md) ===")
     if c["excludes_zero"] and c["improves"] and s["excludes_zero"] and s["improves"]:
         verdict = "GUIDANCE WORKS: improves over control AND over the shuffled reference"
         if abs(c["mean"]) < TOL:
             verdict += f"; but |{c['mean']:.5f}| < {TOL} A, so statistically detectable and practically negligible"
     elif c["excludes_zero"] and c["improves"]:
-        verdict = ("PERTURBATION, NOT ACCESSIBILITY: chi beats control, but not the shuffled reference, so the "
+        verdict = (f"PERTURBATION, NOT ACCESSIBILITY: {G} beats control, but not the shuffled reference, so the "
                    "objective is not doing the work")
     else:
         verdict = ("FALSIFIED at this parameterisation: no improvement over control, with the best available model, "
                    "the best available lever and no geometry confound")
     print(" ", verdict)
+
+    # The contrasts above average over every structure in the pool. The Stage 6 question is narrower and harder:
+    # does guidance put a BETTER structure in the pool at all?  That is best-of-N, which depends only on the pool's
+    # best member and is unaffected by how the other 24 fared. It is also the number directly comparable to the chi
+    # campaign's -0.0006 A, so it is computed the same way: per protein, then bootstrapped over proteins.
+    print(f"\n=== best-of-N containment: min rmsd over all 25 structures per protein ===")
+    best = df.groupby(["entry", "arm"]).rmsd.min().unstack()
+    for arm in ARMS[1:]:
+        if arm not in best.columns:
+            continue
+        d = (best[arm] - best["control"]).dropna()
+        m, lo, hi = boot(d.values)
+        print(f"  best-of-N {arm:9s} - control   n={len(d):2d}  mean {m:+.5f} A  [95% CI {lo:+.5f}, {hi:+.5f}]  "
+              f"better/unchanged/worse {int((d < -TOL).sum())}/{int((d.abs() <= TOL).sum())}/{int((d > TOL).sum())}")
+    best.round(4).to_csv(out / "best_of_n.csv")
+    print(best.round(4).to_string())
 
     geo = df[df.n_peptide_outliers > 0]
     print(f"\ngeometry gate: {len(geo)} of {len(df)} structures have a non-zero peptide C-N outlier count"

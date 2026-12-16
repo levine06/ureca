@@ -1,0 +1,27 @@
+#!/bin/bash
+# How far the chi lever actually rotated the side chains, and whether they moved towards the experimental rotamers.
+# Reads the predicted structures in the three pools and the cached experimental mmCIFs; generates nothing.
+#
+#   qsub stage6/jobs/submit_chi_displacement.pbs
+#
+#PBS -N stage6_chidisp
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+cd "$REPO" || exit 1
+mkdir -p /home/mlee116/stage6-runs/logs
+
+echo "=== $(date) host $(hostname) ==="
+$PY stage6/scripts/chi_displacement.py \
+    --pools /home/mlee116/stage6-runs/pools \
+    --out stage6/results/chi_displacement
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC

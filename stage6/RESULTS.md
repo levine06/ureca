@@ -1,10 +1,14 @@
 # Stage 6 results: accessibility-guided OpenFold3 diffusion
 
 **Summary.** Across 15 validation proteins and 1,500 generated structures, guided diffusion reduced the V2
-accessibility loss by 10.7%, against 0.3% under shuffled guidance. No peptide C–N outliers occurred in any structure,
-and Cα–Cα outlier and clash counts were comparable to the unguided control. No statistically significant change in Cα
-RMSD was observed in any comparison. Under the pre-registered decision rule this is the negative outcome: the tested
-configuration did not improve structural accuracy. Test A and Test B have not been evaluated under Stage 6 guidance.
+accessibility loss by 10.7%, against 0.3% under shuffled guidance. The improvement survives an independent check:
+accessibility error computed by conventional SASA fell 5–7%, in all 15 proteins, while the shuffled arm got slightly
+worse. Guidance therefore does what it was built to do. It did not, however, make structures more accurate. No
+statistically significant change in Cα RMSD was observed in any comparison, and the best-of-25 oracle test — whether
+the guided pool *contains* a better structure — was also null (−0.0006 Å, 13 of 15 proteins unchanged). No peptide C–N
+outliers occurred in any structure, and Cα–Cα outlier and clash counts were comparable to the unguided control. Under
+the pre-registered decision rule this is the negative outcome: the tested configuration did not improve structural
+accuracy. Test A and Test B have not been evaluated under Stage 6 guidance.
 
 How the sampler works is in [METHOD.md](METHOD.md); the design and decision rules, fixed before the campaign ran, are
 in [PREREGISTRATION.md](PREREGISTRATION.md).
@@ -122,7 +126,25 @@ Every interval spans zero.
 
 No structure out of 1,500 had a peptide C–N outlier (the pre-registered geometry gate).
 
-### 2.5 Best-of-25 structural accuracy (pending)
+### 2.5 Real-SASA accessibility agreement
+
+Guidance optimises V2's own output, so a drop in `L_access_v2` is close to circular. The scored pools also carry
+accessibility error computed by conventional SASA (Stage 3's scorer, 1.4 Å probe), against the experimental structure's
+own values. Paired per structure on (protein, seed, sample), averaged per protein, bootstrapped over the 15 proteins:
+
+| Metric | Arm means (control / chi / shuffled) | `chi − control` | 95% CI | Proteins better |
+| --- | --- | --- | --- | --- |
+| Relative SASA MAE | 0.04572 / 0.04275 / 0.04612 | **−0.00296 (−6.5%)** | [−0.00374, −0.00224] | 15 / 15 |
+| Side-chain relative SASA MAE | 0.05751 / 0.05349 / 0.05800 | **−0.00402 (−7.0%)** | [−0.00509, −0.00304] | 15 / 15 |
+| `ac_error` (Stage 4's reranking input) | 0.03586 / 0.03402 / 0.03626 | **−0.00184 (−5.1%)** | [−0.00233, −0.00140] | 15 / 15 |
+
+The improvement is not an artefact of V2: it holds under an independent SASA calculation, in every one of the 15
+proteins, with intervals well clear of zero. The shuffled arm moved the other way (+0.9%, and for `ac_error` its
+interval [+0.00010, +0.00071] excludes zero), so permuting the reference makes accessibility agreement slightly *worse*
+rather than leaving it unchanged. The effect is therefore specific to correct residue assignments, not to side-chain
+motion as such.
+
+### 2.6 Best-of-25 structural accuracy
 
 The research plan's central test is whether the guided pool *contains* a more accurate structure than the unguided pool,
 regardless of which one a selection rule picks:
@@ -131,10 +153,506 @@ $$
 \Delta\mathrm{RMSD}_{\mathrm{best}} = \min_{j=1,\dots,25}\mathrm{RMSD}_{C,j} \;-\; \min_{j=1,\dots,25}\mathrm{RMSD}_{A,j}
 $$
 
-per protein, summarised over proteins. **This has not been computed.** The condition tables record the best-of-25 only
-for the baseline pool of each comparison (`rmsd_oracle`), not for the guided pool.
-[followup_pools.py](scripts/followup_pools.py) computes it from the three scored pools, together with real-SASA
-accessibility error for each arm, without generating new structures. Its results will be added here.
+This is an oracle comparison: it uses the experimental structure to pick, so it measures what the pool contains, not
+what any selection rule would find. Per protein, over the 15 validation proteins:
+
+| Metric | Mean best (control / chi) | `chi − control` | 95% CI | Counts |
+| --- | --- | --- | --- | --- |
+| Cα RMSD (Å), lower better | 1.3730 / 1.3724 | −0.00060 | [−0.00461, +0.00402] | 1 better / 13 unchanged / 1 worse |
+| lDDT-Cα, higher better | 0.94699 / 0.94720 | +0.00022 | [+0.0000025, +0.00044] | 10 better / 4 worse |
+| TM-score, higher better | 0.94488 / 0.94520 | +0.00032 | [−0.00003, +0.00089] | 7 better / 8 worse |
+
+**The best-of-25 test is negative.** The Cα RMSD interval spans zero and 13 of 15 proteins are unchanged within the
+0.01 Å tolerance: the guided pool does not contain a structure the unguided pool lacks. The lDDT interval nominally
+excludes zero, but the effect is +0.0002 lDDT units — 0.02% of a mean of 0.947, far below any threshold of structural
+relevance — and it is one of 18 contrasts reported here with no multiplicity correction, so it is not treated as a
+finding. TM-score spans zero and splits 7/8.
+
+This resolves the question the condition tables could not answer. Guidance is not producing better candidates that the
+selection rule fails to find; the candidates themselves are not better.
+
+### 2.7 How far the lever actually moved the side chains
+
+Cα RMSD cannot see what the χ lever does, and `L_access_v2` is the quantity guidance descends by construction, so
+neither establishes how large the applied correction was. [chi_displacement.py](scripts/chi_displacement.py) measures
+it directly, in degrees, using the same χ conventions the lever itself used (`torsion_lever.py`: depth from the PDB
+atom name, rotatable counts capped per residue type). χ angles are frame-invariant, so no superposition is involved.
+
+| Displacement vs `control` | `chi` | `shuffled` |
+| --- | --- | --- |
+| Mean \|Δχ₁\| | **1.16°** | 1.09° |
+| Median \|Δχ₁\| | 0.32° | 0.35° |
+| 90th percentile \|Δχ₁\| | 2.08° | 2.03° |
+| Maximum \|Δχ₁\| | 45.3° | 39.3° |
+| Fraction of χ₁ moved > 10° | **0.80%** | 0.76% |
+| Fraction of χ₁ moved > 30° | 0.35% | 0.26% |
+| Side-chain heavy-atom RMSD (after N/CA/C superposition) | 0.288 Å | 0.272 Å |
+| Backbone RMSD | 0.056 Å | 0.056 Å |
+
+**The applied correction was approximately one degree.** Over 99% of χ₁ angles moved less than 10°, against rotamer
+wells separated by roughly 120°. The `shuffled` arm is statistically indistinguishable from `chi` on every displacement
+measure, so the *magnitude* of motion carries no information about the reference; only its direction does. The backbone
+and Cartesian side-chain figures are likewise identical between the two arms, which identifies them as the sampler's
+non-specific response to perturbation rather than an effect of the lever — χ rotations cannot move Cα at all.
+
+### 2.8 Did the side chains move towards the experimental rotamers?
+
+| Metric | `control` | `chi` | `chi − control` | 95% CI |
+| --- | --- | --- | --- | --- |
+| Mean χ₁ error (deg) | 30.716 | 30.558 | **−0.158** | [−0.284, −0.061] |
+| Mean χ₁–χ₄ error (deg) | 40.409 | 40.296 | −0.113 | [−0.210, −0.019] |
+| χ₁ rotamer recovery (±40°) | 0.7792 | 0.7797 | +0.0006 | [−0.0006, +0.0018] |
+| Side-chain RMSD to experimental (Å) | 2.747 | 2.728 | −0.019 | [−0.033, −0.0009] |
+
+The direction is correct and specific — `shuffled − control` is **+0.112°** [+0.031, +0.196], significantly *worse* — but
+the magnitude is 0.5% of a 30.7° baseline error, and rotamer recovery is unchanged.
+
+The decisive breakdown is by how far each angle was rotated. Restricting to the χ₁ angles guidance actually moved:
+
+| \|Δχ₁\| threshold | Angles (% of 62,650) | `chi`: mean change in error | 95% CI | Moved closer | `shuffled`: mean | 95% CI | Moved closer |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| > 0° | 62,650 (100%) | −0.16° | [−0.28, −0.06] | 50.8% | +0.11° | [+0.03, +0.20] | 48.0% |
+| > 10° | 431 (0.69%) | −14.57° | [−23.51, −5.90] | 58.2% | +8.14° | [−2.03, +19.31] | 38.3% |
+| **> 30°** | **201 (0.32%)** | **−27.24°** | **[−44.00, −10.51]** | **68.7%** | +1.00° | [−28.62, +30.65] | 49.0% |
+| > 90° | 154 (0.25%) | −29.54° | [−52.79, −5.95] | 68.8% | +0.98° | [−30.66, +32.09] | 48.9% |
+
+**Where the lever fires, it is right.** A χ₁ angle rotated past 30° ends on average 27° closer to its experimental
+value, and does so 69% of the time. The same analysis on `shuffled` gives +1.0° and 49.0% — indistinguishable from a
+coin flip, which is what an uninformative reference should produce. This also rules out regression to the mean as an
+explanation: if large moves improved simply because they start from large errors, `shuffled`'s large moves would improve
+too, and they do not.
+
+**It fires on 0.32% of angles.** That is the whole result. The guidance direction is accurate and specific; the dose is
+three orders of magnitude too sparse for it to matter. The negative outcome in §2.2–§2.6 is therefore dose-limited, not
+direction-limited — a distinction the condition tables, `L_access_v2` and Cα RMSD could not have made.
+
+### Does descending the objective actually move a structure the right way?
+
+The coupling results above establish that accessibility error and backbone accuracy are related. They do not establish
+that the *gradient* points anywhere useful, which is what guidance requires.
+[gradient_probe.py](scripts/gradient_probe.py) tests that directly, on finished structures with no sampler involved:
+take a candidate, compute the φ/ψ gradient of the true accessibility objective by central finite differences, step
+downhill, and measure Cα RMSD to the experimental structure. A random φ/ψ direction of identical magnitude is the
+control, because any displacement changes RMSD and the change is not symmetric near an optimum.
+
+The test is deliberately easier than guidance: the structure is final, the gradient is exact, and nothing competes
+with the step. Passing is necessary, not sufficient. 15 proteins × 3 candidates × 6 step sizes × 2 directions.
+
+| Step (Å) | Oracle Δ RMSD | Random Δ RMSD | Oracle − random | 95% CI | Proteins better |
+| --- | --- | --- | --- | --- | --- |
+| 0.05 | −0.0047 | +0.0013 | **−0.0060** | [−0.0108, −0.0013] | 12 / 15 |
+| 0.10 | −0.0066 | +0.0054 | **−0.0121** | [−0.0218, −0.0026] | 11 / 15 |
+| 0.25 | +0.0037 | +0.0338 | **−0.0301** | [−0.0545, −0.0066] | 10 / 15 |
+| 0.50 | +0.0657 | +0.1248 | **−0.0591** | [−0.1069, −0.0142] | 10 / 15 |
+| 1.00 | +0.2974 | +0.4081 | **−0.1107** | [−0.2001, −0.0279] | 10 / 15 |
+| 2.00 | +0.9625 | +1.1462 | **−0.1838** | [−0.3292, −0.0479] | 10 / 15 |
+
+**The objective points the right way.** Every interval excludes zero. As a sanity check on the gradient and the step
+scaling, all 45 candidates reduced their own objective under the oracle step (−3.3 × 10⁻⁴) while the random step
+raised it (+8.3 × 10⁻⁵), so this measures the objective rather than an arithmetic error.
+
+The effect splits sharply by how good the starting structure is:
+
+| Group | Step 0.05 | 0.10 | 0.25 | 0.50 | 1.00 | 2.00 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Baseline ≥ 1.0 Å (5 proteins) | −0.0134 | −0.0261 | −0.0589 | **−0.0952** | −0.0945 | +0.1569 |
+| | 5/5 | 5/5 | 5/5 | **5/5** | 3/5 | 1/5 |
+| Baseline < 1.0 Å (10 proteins) | −0.0004 | +0.0031 | +0.0349 | — | — | — |
+| | 4/10 | 4/10 | 1/10 | | | |
+
+For proteins with real error the step improves them unanimously up to **0.50 Å, where a single gradient step gains
+0.095 Å** [−0.160, −0.030]; beyond that it overshoots, flattening at 1 Å and reversing at 2 Å. For already-accurate
+proteins the same step does nothing small and does harm large (+0.0349 Å at 0.25 Å, 1/10 better, interval excluding
+zero).
+
+Three consequences for any future campaign.
+
+**The step size was wrong by an order of magnitude.** The optimum for structures with room to improve is ~0.5 Å of
+backbone motion per application. The χ campaign moved the backbone 0.056 Å in total, and non-specifically — `shuffled`
+moved it the same 0.056 Å (§2.7).
+
+**Guidance should be gated, not uniform.** Applying one strength everywhere buys ~0.095 Å on proteins with error and
+costs ~0.035 Å on proteins without, so a uniform campaign partly cancels itself. The accessibility residual is a gate
+available at inference without knowing the answer: guide where the structure disagrees with the measurement, stand
+down where it already agrees. This is the behaviour the research plan's Stage 8 anticipates under "baseline
+accessibility violation".
+
+**A campaign should be powered on proteins with baseline error.** The effect lives entirely in the ≥ 1 Å group, which
+is 5 of these 15. Testing it properly means selecting such proteins from the spare screened set rather than reusing
+this validation split.
+
+### Does V2 preserve the direction?
+
+Everything above uses true accessibility, with no forward model in the way. Guidance cannot: it has to use V2. The
+same probe was therefore re-run with a third arm whose direction is V2's analytic gradient, built from exactly the
+inputs [guide_diffusion.py](scripts/guide_diffusion.py) builds (same side-chain centroid map, same GLY fallback, same
+clipped reference over resolved residues) and projected onto the same rotation axes, so it is the quantity a campaign
+would really descend. Results in [results/gradient_probe_v2/](results/gradient_probe_v2).
+
+The direct measurement is the cosine between V2's descent direction and the oracle's, in the torsion space the lever
+moves. It needs no step size and no RMSD outcome.
+
+| Protein | Baseline (Å) | cos | | Protein | Baseline (Å) | cos |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3T6P_A | 14.70 | +0.730 | | 3DLT_A | 0.80 | +0.465 |
+| 6YZE_A | 0.90 | +0.710 | | 5JJO_A | 2.83 | +0.446 |
+| 6SRL_A | 0.84 | +0.641 | | 1JN3_A | 1.28 | +0.441 |
+| 7DU6_A | 0.34 | +0.641 | | 8PAZ_A | 0.70 | +0.399 |
+| 5BOI_A | 1.55 | +0.617 | | 6F4C_A | 0.42 | +0.256 |
+| 1PTF_A | 0.60 | +0.598 | | 4DXZ_A | 0.55 | +0.209 |
+| 2NVH_A | 0.97 | +0.515 | | 7EHF_A | 1.61 | +0.126 |
+| | | | | 2A4V_A | 0.65 | **−0.187** |
+
+**Mean +0.4405, 95% CI [+0.312, +0.556], 14 of 15 positive.** Chance agreement in a space of this dimension (median
+434 torsions) is 0 ± 0.048, so the mean is roughly nine standard deviations from chance. V2 is genuinely tracking the
+true gradient while keeping under half of it.
+
+The outcome arm then does something the cosine predicts in advance. If the benefit of a step is first-order in the
+component along the true descent direction, a direction with cosine *c* should retain a fraction *c* of the oracle's
+margin over random. It retains 0.44, at every step:
+
+| Step (Å) | Oracle − random | V2 − random | Ratio |
+| --- | --- | --- | --- |
+| 0.05 | −0.0074 | −0.0034 | 0.46 |
+| 0.10 | −0.0148 | −0.0068 | 0.46 |
+| 0.25 | −0.0369 | −0.0163 | 0.44 |
+| 0.50 | −0.0719 | −0.0310 | 0.43 |
+| 1.00 | −0.1295 | −0.0545 | 0.42 |
+| 2.00 | −0.2009 | −0.0862 | 0.43 |
+
+A measured cosine of 0.4405 and a measured benefit ratio of 0.44, agreeing across a 40-fold range of step size, is a
+strong joint check: two independent quantities, computed from different parts of the data, landing where the
+first-order argument says they should.
+
+**The V2 arm is not individually significant.** Every interval above spans zero (0.05 Å: [−0.0086, +0.0014]; on the
+five high-error proteins at the 0.50 Å optimum: −0.0893, [−0.1884, +0.0211], 3/5 better). This is a power statement,
+not a negative result: the point estimates are negative at every step, ordered correctly, and consistent with the
+cosine. Keeping 44% of an oracle effect that is itself ~0.095 Å leaves ~0.042 Å to detect, and 15 proteins — only 5
+of them with room to improve — cannot resolve that.
+
+**V2's reliability does not track baseline accuracy.** The worst structure in the set has the *best* agreement
+(3T6P_A, 14.70 Å, +0.730) while a well-predicted one has among the best (7DU6_A, 0.34 Å, +0.641) and a high-error one
+is nearly orthogonal (7EHF_A, 1.61 Å, +0.126). The one negative protein, 2A4V_A (−0.187), is unremarkable at 0.65 Å.
+Whatever determines V2's fidelity is not the quantity the gating rule above keys on, so the two criteria are
+independent and a campaign cannot use baseline error as a proxy for "V2 works here".
+
+The honest verdict is neither "go" nor "stop". The mechanism is intact — the objective points the right way (oracle
+arm) and the forward model points roughly the same way (cosine +0.44) — but a V2-driven campaign at this scale is
+underpowered by construction. Two routes follow, and they are not exclusive: raise the number of proteins with real
+baseline error until ~0.04 Å is resolvable, or raise the cosine by improving the forward model. The cosine is now a
+cheap, direct figure of merit for Stage 5 work: any V2 revision can be scored by it on these 45 candidates in minutes,
+without running a campaign at all.
+
+#### Note on the random arm's seed
+
+The first probe run seeded the random direction with Python's `hash()`, which is salted per process, so its random arm
+was not reproducible across runs. Seeding is now deterministic. Re-running reproduced the oracle arm **exactly** (all
+six steps identical to four decimals) while drawing a fresh random arm, and every conclusion held — a free robustness
+check that the result does not depend on the particular random directions drawn.
+
+### 2.10 Calibrating the phi/psi lever: how strength converts to displacement
+
+The probe says a V2-driven step should move a structure ~0.3 A, and must not exceed ~1.0 A. Neither number is a
+parameter: displacement is what emerges from strength, schedule, lever and protein. The chi campaign's 0.056 A gives
+no guide, because chi rotates 1-8 atoms while phi/psi swings the whole downstream chain. So the conversion was
+measured, on seven validation proteins, by generating guided structures and pairing them against the existing
+control pool from the chi campaign: `displacement = C-alpha RMSD(guided sample i, control sample i)`. That contrast
+uses no experimental structure, so the calibration leaks no accuracy information into the campaign it configures.
+
+Scripts: [pilot_displacement.py](scripts/pilot_displacement.py), [submit_pilot_displacement.pbs](jobs/submit_pilot_displacement.pbs).
+Results: [results/pilot_displacement/](results/pilot_displacement).
+
+| Protein | n_res | Baseline (A) | loss0 | 0.1 | 0.25 | 0.5 | 1.0 | 2.0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1PTF_A | 88 | 0.60 | 0.0040 | 0.016 | 0.041 | 0.084 | 0.213 | 9.39 |
+| 2NVH_A | 153 | 0.97 | 0.0076 | 0.037 | 0.083 | 0.177 | 0.466 | 10.68 |
+| 6F4C_A | 363 | 0.42 | 0.0015 | 0.034 | 0.085 | 0.179 | 0.461 | 11.43 |
+| 5BOI_A | 246 | 1.55 | 0.0088 | 0.106 | 0.266 | 0.564 | 1.469 | 13.85 |
+| 7EHF_A | 217 | 1.61 | 0.0109 | — | 0.112 | 0.241 | — | — |
+| 5JJO_A | 273 | 2.83 | 0.0162 | — | 0.169 | 0.340 | — | — |
+| 3T6P_A | 345 | 14.70 | 0.0270 | — | 1.397 | 3.017 | — | — |
+
+**There is an instability between fraction 1.0 and 2.0.** Scaling is linear to within a few percent up to 0.5 and
+runs ~30% superlinear at 1.0; at 2.0 every protein is destroyed (2.9-16.5 A). The mechanism is visible in the
+schedule itself: `relative` sets each step to `fraction x (the sampler's own motion that step)`, so below 1.0
+guidance perturbs a trajectory the prior keeps repairing, while above 1.0 guidance outruns the prior and ~60
+applications compound into a runaway. **The campaign must stay below 1.0**, and the cliff's exact location is
+unmapped.
+
+**One global strength cannot serve a campaign.** Fitting `displacement = k x fraction` through the origin on the
+arms at or below 0.5:
+
+| Protein | k | fraction for 0.3 A |
+| --- | --- | --- |
+| 1PTF_A | 0.167 | 1.795 (past the cliff) |
+| 2NVH_A | 0.350 | 0.857 |
+| 6F4C_A | 0.353 | 0.849 |
+| 7EHF_A | 0.474 | 0.632 |
+| 5JJO_A | 0.679 | 0.442 |
+| 5BOI_A | 1.113 | 0.270 |
+| 3T6P_A | 5.944 | 0.050 |
+
+k spans **35.6x**. At a single fraction of 0.25, displacement would run from 0.04 A to 1.40 A -- some proteins
+untouched, others already past the ceiling. Since k is stable per protein and the relation is linear below the
+cliff, the fix is one calibration arm per protein at a low fraction, then `fraction = 0.3 / k`: about 60 extra
+predictions on a 30-protein campaign, under 3% overhead.
+
+Only the near-perfect proteins need strengths approaching the cliff, and those are exactly the ones the probe says
+to leave alone (SS 2.9), so the constraint binds nowhere that matters. Every protein with baseline error >= 1 A
+calibrates to 0.05-0.65.
+
+**What drives k is not settled.** Spearman of k against baseline accuracy and against accessibility loss is +0.786
+for both (identical, because the two have the same rank order across these seven); against chain length, +0.607.
+Error ranks ahead of length, but with n = 7 the standard error on a rank correlation is roughly 0.41, so the gap is
+well inside noise and this data cannot separate the two -- nor separate baseline accuracy from accessibility loss.
+The campaign does not depend on resolving it: per-protein calibration is robust to whichever drives it.
+
+If error is the driver, guidance self-gates -- proteins that disagree with the measurement get a large gradient and
+move far, proteins that already agree barely move -- which is the residual gate SS 2.9 recommends, arriving for free
+from the geometry rather than as an added rule. That would be a convenient result, which is reason to hold it
+loosely until a campaign's worth of proteins tests it.
+
+**3T6P_A should be reported separately, not pooled.** At 14.70 A baseline and k = 5.9 it is an outlier on every
+axis, and it is the same protein that held 72% of all available oracle gain in SS 2.9's headroom analysis. Pooling it
+lets one failed fold drive the headline number.
+
+### 2.11 The phi/psi regeneration: design
+
+[submit_campaign_torsion.pbs](jobs/submit_campaign_torsion.pbs) re-runs the A-E design with the lever changed and
+nothing else. Same conditions, same selection rules, same shuffled control, same best-of-25 endpoint, so the result
+is directly comparable to the chi campaign's null.
+
+**Split: validation, not development.** V2 is fitted on the 30 development proteins
+([fit_accessibility_v2.py](../stage5/fit_accessibility_v2.py) trains its loss over `dev`), so a V2-guided campaign
+scored there would be measuring the forward model on its own training data. The 15 validation proteins are never
+optimised against in that fit. This reverses an earlier intention to use development on the grounds that it was the
+"method development" split: the contamination argument outranks the split's nominal purpose. Validation now carries
+two campaigns, so it is spent twice over and the final performance claim must come from Test A/B, not from here.
+
+**Strength: per protein**, `fraction = 0.30 / k` from SS 2.10, capped at 0.80 to stay below the instability. Three of
+the seven calibrated proteins hit the cap (1PTF_A, 2NVH_A, 6F4C_A, baselines 0.60/0.97/0.42 A) and so receive less
+than the target dose; every protein with baseline error >= 1 A calibrates below the cap and gets the full dose. The
+cap therefore binds only where SS 2.9 says guidance cannot help anyway. The job fails loudly when a protein has no
+calibration row rather than falling back to a default, since a silent default would reintroduce the single-global-
+strength error the calibration exists to remove.
+
+**All four arms are regenerated**, including the unguided control and the duplicate `control2` that measures
+run-to-run nondeterminism. Reusing the chi campaign's control pool would have been defensible and saved 375
+predictions, but it would have left every contrast depending on structures produced in a different run, months
+earlier, on different nodes; regenerating keeps the whole A-E comparison internal to one campaign. The
+nondeterminism floor has to be measured inside this campaign for the same reason. Cost: 1500 predictions.
+
+### 2.12 The phi/psi regeneration: result
+
+Everything below comes from one campaign of 1500 predictions (15 validation proteins x 5 seeds x 5 samples x 4
+arms), scored by Stage 3's scorer and tabulated by the same `build_condition_tables.py` that produced the committed
+A/B tables. Step 1 of [submit_condition_tables.pbs](jobs/submit_condition_tables.pbs) rebuilt those committed tables
+from the Stage 3 scores and matched them cell for cell (2125 rows identical), so the C-E numbers here are on the
+same footing as A/B and not the product of a parallel code path.
+
+**The instrument works this time.** The chi campaign's null was uninterpretable because its lever moved the backbone
+0.056 A and its shuffled control moved it the same 0.056 A: neither arm could register the quantity under test. The
+three checks that failed there all pass here.
+
+| check | chi campaign | phi/psi campaign |
+|---|---|---|
+| guided backbone displacement | 0.056 A | 0.152-0.338 A, per protein |
+| calibration transferred from pilot to full run | not calibrated | every uncapped protein within 0.23-0.34 A of the 0.30 A target |
+| shuffled arm displaced equally | yes (both negligible) | yes, median ratio 1.008 |
+| run-to-run nondeterminism floor | assumed | measured: 8.8e-14 A, i.e. exactly zero |
+
+The calibration is the load-bearing one. `k` was fitted on a single seed per protein and spans 35.6x across the set;
+the campaign ran five seeds, and the delivered displacement still landed on target across a 4x range of sequence
+length. The nondeterminism result is worth stating plainly: `control` and `control2` were generated byte-identical in
+settings and seed, in separate processes on different nodes, and agree to floating-point dust over all 375 pairs. The
+sampler is bit-reproducible, so there is no noise floor for any contrast to clear.
+
+**Condition tables, 15 validation proteins.** Positive = higher RMSD = worse.
+
+| contrast | isolates | median | mean | better/unchanged/worse |
+|---|---|---|---|---|
+| B : A | the rule, on the control pool | +0.000 | -0.026 | 3/11/1 |
+| D : C | the rule, on the guided pool | +0.000 | -0.017 | 5/9/1 |
+| C : A | the pool, guided vs control | +0.054 | +0.030 | 4/1/10 |
+| D : B | the pool, both reranked | +0.034 | +0.039 | 4/1/10 |
+| E : A | shuffled vs control | +0.007 | -0.002 | 7/1/7 |
+| C : E | guided vs shuffled | -0.009 | +0.032 | 6/3/6 |
+
+The C:A mean carries a bootstrap interval of [-0.041, +0.090], so the selection-level harm is not significant
+either; the 10/15 split is the more informative part of that row. For scale, perfect oracle selection from the
+control pool would gain 0.201 A (mean oracle RMSD 1.373 A against 1.574 A selected), which is the headroom any
+selection rule is competing for and roughly 7x the size of the guidance effect being argued about.
+
+**Mechanism and containment**, paired on (protein, seed, sample), bootstrapped over proteins:
+
+| contrast | pooled mean | 95% CI | best-of-25 mean | 95% CI | better/unchanged/worse |
+|---|---|---|---|---|---|
+| control2 - control | +0.00000 | [+0.00000, +0.00000] | +0.00000 | [+0.00000, +0.00000] | 0/15/0 |
+| torsion - control | +0.02919 | [-0.01095, +0.06570] | +0.02266 | [-0.01320, +0.05705] | 3/2/10 |
+| shuffled - control | +0.02877 | [+0.00245, +0.05726] | -0.00060 | [-0.03223, +0.03374] | 7/4/4 |
+| torsion - shuffled | +0.00043 | [-0.05480, +0.04177] | | | |
+
+**The answer to the Stage 6 question is no, and this time the instrument could have said yes.** Best-of-25 is the
+endpoint that asks what the pool *contains* rather than which member a rule *selects*, and guided generation put a
+worse best structure in the pool than unguided generation did, on 10 of 15 proteins. The interval spans zero, so the
+honest statement is "no improvement, with a point estimate in the wrong direction" rather than "harm".
+
+**The damage is dose, not direction.** This is the finding that makes the null interpretable instead of merely
+negative. `shuffled - control` is +0.0288 A with a confidence interval that *excludes* zero: perturbing the backbone
+by 0.3 A costs about 0.03 A of pooled accuracy no matter where you aim it. And `torsion - shuffled` is +0.0004 A --
+V2's direction is indistinguishable from a scrambled one. The entire cost of guidance is accounted for by having
+moved the structure at all; nothing is attributable to having moved it towards higher predicted accessibility
+agreement. Note that the condition tables disagree about `shuffled` (E:A is a 7/7 wash) because selection is a
+different endpoint from the pooled mean: the frozen rule largely rescues the shuffled pool by picking its least
+damaged member. The pooled contrast is the one that speaks to mechanism.
+
+**The objective did move.** Mean V2 accessibility loss: control 0.00882, torsion 0.00873, shuffled 0.00880. Guidance
+lowered the quantity it was descending, by about 1%, and backbone accuracy did not follow. That is the failure stated
+at its sharpest -- not that the lever was too weak or the gradient absent, but that moving this objective does not
+move the structure towards the truth.
+
+**Geometry is not the confound.** Zero of 1500 structures carry a non-zero peptide C-N outlier count. Ca bond
+outliers 0.39 (control) vs 0.42 (torsion) and clashes 1.55 vs 1.76 -- the guided arm is marginally worse on clashes,
+far too little to explain 0.03 A.
+
+[PREREGISTRATION.md](PREREGISTRATION.md)'s decision rule, applied mechanically by
+[analyse_campaign.py](scripts/analyse_campaign.py), returns **FALSIFIED at this parameterisation: no improvement over
+control, with the best available model, the best available lever and no geometry confound.**
+
+**What this does and does not license.**
+
+- It is a result about *V2-guided* phi/psi diffusion at a verified 0.3 A dose, not about accessibility guidance in
+  general. SS 2.9 measured V2's direction at cosine +0.44 against the true gradient and found V2's own optimum at
+  0.25-0.50 A with harm by 1.0 A. A forward model with a sharper gradient is a Stage 5 question and remains open.
+- The decision rule was pre-registered for the **chi** campaign. Reusing it unchanged is the right direction to err
+  in, but this campaign was not itself pre-registered, and no number here was chosen after seeing the outcome
+  except the ones this paragraph flags.
+- n = 15, and only 5 of those proteins have baseline error >= 1 A, the regime where SS 2.9 says guidance has any
+  headroom at all. The negative is not powered to exclude a small benefit confined to high-error proteins.
+- 3T6P_A was going to be reported separately because its 8.0 A baseline makes it unpoolable on absolute RMSD. It
+  needs no such treatment here: the bootstrap is over per-protein *deltas*, and its delta is +0.019 A, unremarkable
+  against the set. The exclusion would have been a mistake.
+- **Validation is now spent twice.** Both campaigns scored there. Any final performance claim has to come from Test
+  A or Test B, neither of which has been touched.
+
+### 2.13 Was the null caused by a lack of headroom?
+
+The obvious objection to §2.12 is that the set was stacked against a positive: only 5 of the 15 validation proteins
+have baseline error >= 1 A, and §2.9 found that even the ORACLE gradient cannot help a structure that is already
+close -- on a well-predicted protein a 0.3 A push is pure cost. [headroom_subgroup.py](scripts/headroom_subgroup.py)
+tests that reading. The split is on `rmsd0` from the gradient probe, measured on a different structure set before
+this campaign ran, so it is not a split on this campaign's own outcome.
+
+**Best-of-25, by subgroup:**
+
+| subgroup | contrast | mean | 95% CI | better/unchanged/worse |
+|---|---|---|---|---|
+| high headroom, n=5 | torsion - control | -0.0223 | [-0.0929, +0.0492] | 3/0/2 |
+| high headroom, n=5 | shuffled - control | -0.0163 | [-0.0844, +0.0743] | 4/0/1 |
+| high headroom, n=5 | torsion - shuffled | -0.0061 | [-0.1586, +0.1140] | 2/0/3 |
+| low headroom, n=10 | torsion - control | **+0.0452** | **[+0.0202, +0.0759]** | 0/2/8 |
+| low headroom, n=10 | shuffled - control | +0.0072 | [-0.0183, +0.0356] | 3/4/3 |
+| low headroom, n=10 | torsion - shuffled | **+0.0379** | **[+0.0012, +0.0844]** | 2/3/5 |
+
+**The objection is half right, and the half that is wrong is the important half.**
+
+Half right: the harm is confined to the low-headroom proteins. On the 5 with real baseline error, torsion is not
+harmful at all (-0.022 A, 3 of 5 better). Pooling the two subgroups mixes a harmful regime with a neutral one and
+reports their average, which describes neither.
+
+The half that is wrong: on those same 5 proteins, **shuffled guidance does equally well** (-0.016 A, 4 of 5
+better), and torsion - shuffled is -0.006 A with an interval spanning [-0.159, +0.114]. Whatever helps on
+high-error proteins is not accessibility. The likeliest explanation is a best-of-N diversity effect -- any
+perturbation widens the pool, and a wider pool wins more often when every member is bad -- which is exactly the
+mechanism a shuffled control exists to expose.
+
+**This refines §2.12's claim that the cost is dose rather than direction.** On the full set that was right, because
+`torsion - shuffled` averaged +0.0004 A. Split by headroom it is wrong: V2's direction does something specific, and
+what it does is damage well-predicted structures. `torsion - shuffled` on the low-headroom subgroup is +0.0379 A
+with an interval excluding zero, and torsion is worse than control on 8 of 10 with 0 better (sign test p ~ 0.008
+on the 8 untied proteins, independent of the bootstrap). Aiming the push at higher predicted accessibility
+agreement is actively worse than aiming it at random, when the structure was already close.
+
+**What a high-error-only dataset could and could not settle.** It would remove the regime where guidance is known
+to be harmful, so it is the right design. It would not supply the missing evidence on its own, because the quantity
+that has to come out positive is `torsion - shuffled`, and nothing in these data constrains it: the point estimate
+on the high-headroom subgroup is -0.006 A against a per-protein standard deviation of 0.179 A. Detecting the
+~0.03 A benefit that §2.9's probe predicts for V2 in this regime, at 80% power and alpha 0.05, needs
+
+    n = (1.96 + 0.84)^2 * 0.179^2 / 0.03^2  ~=  280 proteins
+
+against Stage 1's entire filtered candidate pool of 295, of which at most ~23 are spare after the test splits and
+cluster deduplication are honoured. The standard deviation is itself estimated from 5 proteins and so is uncertain
+by roughly a factor of two either way, putting the requirement somewhere between ~100 and ~2000; the conclusion is
+unchanged at any point in that range. Curating a harder dataset cannot rescue this effect size within this project.
+
+Two design cautions for any such attempt. Selecting proteins on *measured* control RMSD selects on the outcome
+variable, so regression to the mean will make any re-draw look better -- the selector has to be something known
+before the comparison, such as MSA depth, predicted disorder, or OpenFold3's own pLDDT, which is free and requires
+no experimental structure. And the subgroup analysis above is post-hoc, twelve tests, two of which exclude zero. It
+is the weakest evidence in Stage 6 and is recorded as a direction to test, not as a result.
+
+### 2.14 Does a guidance correction survive the next denoising step?
+
+SS 2.9's single-step probe predicted that a V2-driven push should beat a random one by about -0.031 A of C-alpha
+RMSD at this dose. SS 2.12 measured `torsion - shuffled` at +0.0004 A. The interval spans the prediction, so the two
+are not in contradiction, but the readings diverge: either the benefit is real and 15 proteins cannot resolve it, or
+each correction is erased by the next denoising step. [guidance_persistence.py](scripts/guidance_persistence.py)
+separates them from logs already on disk. `guide_diffusion.py` records `loss_before` and `loss_after` at every
+guided step, and the control arm -- same seed, same sample, bit-identical sampler (SS 2.12) -- supplies the
+trajectory that rollout would have taken untouched. For each of the 375 guided rollouts, over its 40 guided steps:
+
+    applied_total = sum over guided steps of (loss_after - loss_before)     what guidance bought
+    realised      = loss_guided(final) - loss_control(final)                what reached the final structure
+    retention     = realised / applied_total
+
+| quantity | mean over 15 proteins | 95% CI |
+|---|---|---|
+| applied_total | -0.002300 | [-0.003627, -0.001131] |
+| realised | -0.000090 | [-0.000161, -0.000024] |
+| retention | **+0.094** | [-0.001, +0.235] |
+
+**About 90-96% of the accessibility gain is erased before the structure is finished.** Guidance pushes the V2 loss
+down by 0.0023 in total and delivers 0.00009 of it. The two weightings disagree a little -- the per-protein mean
+retention is 9.4%, the ratio of the means 3.9% -- and the interval on retention touches zero.
+
+The number is confirmed independently: SS 2.12's final-structure V2 losses are control 0.00882 against torsion
+0.00873, a gap of 0.00009, which is `realised` to the digit. Two calculations over different files -- one summing
+per-step logs during the rollout, the other evaluating finished mmCIFs -- agree exactly.
+
+An example rollout shows the mechanism rather than just the total:
+
+| guided step | cumulative applied | realised |
+|---|---|---|
+| 140 | -0.000004 | 0.000000 |
+| 152 | -0.000048 | -0.000009 |
+| 164 | -0.000099 | -0.000022 |
+| 170 | -0.000120 | -0.000026 |
+| 176 | -0.000136 | -0.000027 |
+| 179 | -0.000143 | -0.000027 |
+
+The applied column keeps accumulating to the last step. The realised column **stops growing around step 170** and
+the final three applications deliver nothing. This is not a constant leak -- it is saturation. The sampler is not
+discarding a fixed fraction of each push; it reaches a point where it absorbs essentially all of them, and guidance
+after that is doing work the prior immediately undoes.
+
+Four proteins have negative retention (5JJO_A, 2A4V_A, 7EHF_A, 6F4C_A): their accumulated gain left the final
+structure *worse* on the objective than the matched control. 3T6P_A's retention of +0.94 should be ignored -- its
+`applied_total` is +0.000032, a near-zero denominator of the wrong sign.
+
+**This changes what is worth doing next.** SS 2.12 and SS 2.13 leave the forward model as the obvious suspect: V2's
+gradient agrees with the oracle at cosine +0.4405, and a sharper model would deliver a better-aimed push. That
+reasoning assumes the push arrives. It does not. A forward model with perfect direction would still have ~90% of
+what it delivers absorbed by the prior, so the ceiling on forward-model work is roughly a tenth of what SS 2.9's
+single-step probe suggests. The binding constraint is the delivery mechanism -- the schedule, the guidance window,
+or the fact that guidance and the denoiser are pulling against each other at every step -- not the accuracy of
+the gradient being delivered.
+
+Two cautions. This measures retention of the **accessibility loss**, not of structural accuracy; a correction could
+in principle be absorbed in the objective while leaving a structural trace, though SS 2.12 gives no sign of one. And
+"erased" is operational, not mechanistic: the data show the gain does not reach the final structure, not whether the
+sampler reverses the specific atoms that moved or settles into a nearby conformation with similar accessibility.
+Distinguishing those needs a per-residue trace, which these logs do not carry.
 
 ## 3. Discussion
 
@@ -144,8 +662,129 @@ Guidance reduced `L_access_v2`, the V2 accessibility MSE it optimises, by 10.7% 
 with the same lever and magnitude but a permuted target, reduced it by 0.3%. The correction therefore responded to the
 correct residue assignments rather than acting as generic side-chain perturbation. The V1 loss, which reads Cα only,
 changed little (0.01799 → 0.01794), as expected for a correction that does not move Cα. Whether accessibility computed
-by conventional SASA, or measured experimentally, improved by a similar amount has not been established; the real-SASA
-comparison in §2.5 addresses the former.
+by conventional SASA improved by a similar amount is answered in §2.5: it did, by 5–7%, in every protein, and the
+shuffled arm moved the other way. The improvement is a property of the structures, not of V2's parameterisation.
+Whether *measured* accessibility would improve remains untested, and cannot be tested while the reference is itself
+computed from the experimental structure.
+
+### Is accessibility coupled to backbone accuracy at all?
+
+A correction can only help if the quantity it descends is coupled to the quantity being judged.
+[sensitivity_observational.py](scripts/sensitivity_observational.py) measures that coupling over the errors
+OpenFold3 actually makes, within each protein's own 25 candidates — the comparison a selection rule or a guidance
+signal has to win.
+
+**All statistics here are within-protein.** Absolute Cα RMSD cannot be averaged across these proteins: the available
+gain (pool mean − best of 25) spans 0.018 Å to 4.445 Å, a factor of 244, because `3T6P_A` is a failed fold at 12.4 Å
+mean RMSD and alone carries 72% of the total; the top three carry 84%. Any mean of absolute gains is a statement about
+`3T6P_A`. The same failure mode governed the λ replication check in the appendix (`3T6P_A`, +1.228) and the development
+λ curve (`2H36_A`, −9.62).
+
+| Arm | Spearman(`ac_rel_mae_1.4`, `rmsd_ca`) | 95% CI | Proteins positive |
+| --- | --- | --- | --- |
+| `control` | +0.193 | [−0.005, +0.382] | 11 / 15 |
+| `chi` | +0.178 | [−0.033, +0.373] | 11 / 15 |
+| `shuffled` | +0.219 | [+0.028, +0.409] | 10 / 15 |
+
+Rank correlation is scale-free by construction, which is why it is stable across arms while absolute-gain statistics
+are not. Selection quality is reported the same way: where the accessibility-chosen candidate sits among its own 25 by
+true RMSD (50 = no better than random, 0 = always the best), and what share of its own protein's available gain the
+pick captures.
+
+| Arm | Metric | Percentile of pick | 95% CI | Share of own gain | 95% CI |
+| --- | --- | --- | --- | --- | --- |
+| `control` | `ac_rel_mae_1.4` | 36.7 | [21.1, 54.2] | 0.189 | [−0.169, +0.497] |
+| `control` | `ac_sc_rel_mae_1.4` | **35.3** | **[21.7, 48.9]** | **0.314** | **[+0.111, +0.520]** |
+| `control` | `ac_error` | 41.9 | [27.5, 57.2] | 0.138 | [−0.153, +0.389] |
+| `chi` | `ac_sc_rel_mae_1.4` | 38.9 | [24.7, 53.1] | 0.245 | [+0.037, +0.462] |
+| `shuffled` | `ac_sc_rel_mae_1.4` | 32.8 | [18.9, 47.2] | 0.339 | [+0.121, +0.555] |
+
+**Accessibility is not uninformative about backbone accuracy, but the effect is modest.** The side-chain relative SASA
+metric is the one clearly separated from chance: it picks at the 35th percentile and captures about 31% of a protein's
+own available gain, with intervals excluding 50 and 0 respectively. `ac_rel_mae_1.4` and `ac_error` point the same way
+with intervals that include chance. The three arms differ only in how their candidates were generated — accessibility
+is scored against the true reference in all of them — so the spread across arms (29.7 to 46.4) indicates the noise on
+these estimates at n = 15.
+
+**The headroom is the more important number.** Excluding `3T6P_A`, across the remaining 14 proteins:
+
+| | |
+| --- | --- |
+| Mean pool Cα RMSD | 1.0201 Å |
+| Mean best of 25 | 0.8996 Å |
+| **Total available gain, any selector** | **0.1205 Å** (median 0.0890 Å) |
+
+For a well-predicted protein the entire oracle gain is about a tenth of an Ångström. No selection rule — accessibility,
+confidence, or an oracle with the answer key — can do better than that, because the pool does not contain anything
+better. This is the simplest explanation of §2.2 through §2.6 taken together: reranking (B − A, −0.0264 Å), guided
+selection (C − A, −0.0141 Å) and the best-of-25 contrast (−0.0006 Å) are all small because the quantity they compete
+for is itself small. The one protein with real headroom is the one the predictor failed on entirely.
+
+That shifts where effort is worth spending. Selection is close to exhausted on this kind of target; the pool is what
+would have to change, which is what guidance was meant to do and did not (§2.7–§2.8).
+
+Two limits on the coupling reading. It measures *ranking*, which is necessary for guidance but not sufficient:
+guidance needs the local gradient to point uphill at every step, while ranking needs only the endpoint ordering to be
+right on average. And candidates differ in backbone and side chains simultaneously, so this cannot attribute the
+coupling to the backbone alone — [backbone_sensitivity.py](scripts/backbone_sensitivity.py) isolates that by
+perturbing φ/ψ on the experimental structures, which carries side chains rigidly and leaves every χ unchanged.
+
+### Does the backbone alone carry the signal?
+
+The ranking result above cannot separate backbone from side chains, because candidates differ in both.
+[backbone_sensitivity.py](scripts/backbone_sensitivity.py) isolates the backbone: each experimental structure's φ/ψ
+torsions are perturbed by a controlled amount and real SASA is recomputed. Rotating φ/ψ carries each side chain
+rigidly, so every χ angle and every bond length and angle is preserved exactly — the only thing that changes is where
+the backbone puts the side chains. 15 proteins × 5 replicates × 7 magnitudes = 525 perturbations.
+
+| Target Cα RMSD (Å) | Achieved | RMS φ/ψ angle | Relative SASA MAE | Side-chain MAE |
+| --- | --- | --- | --- | --- |
+| 0.25 | 0.250 | 0.14° | 0.00642 | 0.00794 |
+| 0.50 | 0.500 | 0.27° | 0.01238 | 0.01534 |
+| 1.00 | 0.999 | 0.54° | 0.02553 | 0.03135 |
+| 1.50 | 1.500 | 0.81° | 0.03975 | 0.04812 |
+| 2.00 | 1.996 | 1.08° | 0.05297 | 0.06347 |
+| 3.00 | 2.998 | 1.63° | 0.07548 | 0.08950 |
+| 4.00 | 3.996 | 2.17° | 0.09337 | 0.11054 |
+
+$$
+\frac{\partial(\text{relative SASA MAE})}{\partial(\text{C}\alpha\ \text{RMSD})} = +0.0246\ \text{Å}^{-1}
+\quad [+0.0211, +0.0283]
+$$
+
+**The backbone carries accessibility signal, and the curve is steep, monotonic and tight.** Moving the backbone 1 Å —
+which takes only 0.54° RMS of φ/ψ rotation, the lever arm doing the work — changes relative SASA MAE by 0.0246, over
+half the total error a real candidate shows. The response is slightly sublinear (4 Å gives 0.0934 rather than the
+0.0982 a straight line through 1 Å would predict), consistent with saturation as buried residues become exposed. A
+backbone-moving lever therefore has a real gradient to follow; the earlier φ/ψ failures are not explained by an
+absence of signal.
+
+**Realistic anchor.** Real candidates sit at 1.782 Å mean Cα RMSD with 0.04572 relative SASA error, while this curve
+predicts 0.02571 at the same RMSD — a ratio of 1.78. Two contributions are confounded in that excess: a real candidate
+also has wrong χ angles, which this perturbation holds correct by construction, and real backbone errors may be more
+accessibility-disruptive than uniform φ/ψ noise of the same magnitude. Read as a rough decomposition, roughly half of
+a candidate's accessibility error is attributable to backbone displacement and the remainder to side chains and
+everything else. It is only indicative: mean absolute errors do not add.
+
+**The scale that matters for guidance.** Improving Cα RMSD by 0.1 Å corresponds to a relative SASA change of
+0.1 × 0.0246 ≈ 0.0025. The within-protein standard deviation of `ac_rel_mae_1.4` across a protein's own candidates is
+0.00212. The signal at the scale worth chasing is therefore about one standard deviation of the candidate-to-candidate
+spread — detectable, but not comfortably so, and that is before the forward model's own error is included. V2's
+held-out per-residue MAE is 0.049; averaged over a few hundred residues this would fall to the same order as the
+signal if its errors were independent, which they are not. Guidance at this target is operating close to its
+resolution limit, which is a quantitative reason to expect small effects even from a well-aimed lever.
+
+**Caveat on realism.** Uniform φ/ψ noise perturbs helices and sheets as readily as loops, whereas a predictor's errors
+concentrate in loops and in the relative placement of well-formed secondary structure. The slope above is therefore a
+statement about generic backbone displacement, not specifically about the errors OpenFold3 makes.
+
+One artefact is recorded so it is not rediscovered as a finding. Picking by `ac_error` on the `chi` pool gives
+1.7865 Å, no better than random, while `ac_rel_mae_1.4` on the same structures gives −0.195 Å. This is not a property
+of the guided pool: `ac_error`'s rank correlation with RMSD is +0.171 there against +0.194 on `control`, its
+within-protein spread falls only 7.3%, and its rank agreement with `ac_rel_mae_1.4` is unchanged (0.846 vs 0.851). The
+argmin of a metric is a single extreme order statistic, and when one protein holds 72% of the available gain a single
+mispick there moves the average by more than every other protein combined. Rank-based measures are the reliable
+summary; absolute-gain argmin statistics are not.
 
 ### Effect of guidance on structural accuracy
 
@@ -155,7 +794,20 @@ unfavourable direction, with an interval spanning zero; C − A was −0.0141 Å
 the tested configuration.
 
 One likely contributor is the mismatch between what guidance changes and what is measured: χ rotations do not move Cα, so
-any RMSD change must arise indirectly through later denoising steps. Side-chain accuracy has not been evaluated.
+any RMSD change must arise indirectly through later denoising steps. The best-of-25 result (§2.6) rules out the other
+explanation that was open — that guidance produced better candidates the selection rule failed to find. It did not.
+
+Side-chain geometry, measured in §2.7–§2.8, locates the failure precisely. The correction applied was about 1° of χ₁
+rotation, with over 99% of angles moving less than 10°. Where it did fire, past 30°, it moved angles 27° closer to the
+experimental rotamer, 69% of the time, against 49% for the shuffled reference. The signal is accurate; it is applied
+too rarely and too weakly to change a structure.
+
+This points at the schedule rather than the lever. The relative schedule sets each step to a fraction of the sampler's
+own per-step motion, which falls about 100-fold over the rollout (~0.2 Å at step 50, ~0.002 Å at step 199), and
+guidance was deliberately confined to the last 30% because pilots 1–4 showed earlier guidance washes out. Those two
+choices are individually well-motivated and jointly self-defeating: the window where a correction survives is the
+window where the schedule makes it vanishingly small. No lever can escape that, which is consistent with φ/ψ and
+`torsion-all` having failed as well.
 
 Reranking (B − A, −0.0264 Å) was the largest effect in the table but also spans zero. It changed the selected structure
 for 6 of 15 proteins while leaving 11 within 0.01 Å.
@@ -182,12 +834,43 @@ change as meaningful.
 
 ## 4. Conclusion
 
-The guided sampler behaves as designed: it lowers its accessibility objective specifically in response to the correct
-profile, while preserving the measured backbone geometry. At the tested configuration this did not produce a detectable
-improvement in Cα RMSD, either in the selected structure or per structure. Under the pre-registered rule the outcome is
-negative, so Test A and Test B, the only splits not yet used in Stage 6, remain reserved: the pre-registration evaluates
-them only to confirm a positive validation result. Test A and Test B were inspected in Stage 3 and evaluated for
-reranking in Stage 4. The best-of-25 comparison (§2.5) is outstanding.
+The guided sampler behaves as designed: it lowers accessibility error specifically in response to the correct profile,
+and does so under an independent SASA calculation rather than only under its own objective, while preserving the
+measured backbone geometry. At the tested configuration this did not produce a detectable improvement in Cα RMSD — not
+in the selected structure, not per structure, and not in the best of 25. The two explanations that would have kept the
+hypothesis alive are now both closed: it is not that the selection rule missed a better candidate (§2.6), and it is not
+that V2 was being satisfied without the structures changing (§2.5). Accessibility agreement improved; backbone accuracy
+did not follow.
+
+Under the pre-registered rule the outcome is negative, so Test A and Test B, the only splits not yet used in Stage 6,
+remain reserved: the pre-registration evaluates them only to confirm a positive validation result. Test A and Test B
+were inspected in Stage 3 and evaluated for reranking in Stage 4.
+
+Side-chain geometry is now measured (§2.7–§2.8) and it qualifies that first conclusion rather than overturning it.
+What the χ campaign tested is guidance at approximately 1° of rotation, reaching 0.3% of side chains. At that dose
+the result is unambiguously negative, but the instrument could not have registered a positive: the guided and
+shuffled arms both moved the backbone the same negligible 0.056 Å. The configuration, not the idea, is what those
+data falsify.
+
+**That objection has now been answered.** §2.10–§2.12 re-ran the entire A–E design with a φ/ψ lever that swings whole
+downstream chains, at a dose calibrated per protein to a measured 0.3 Å of net backbone displacement — the budget the
+gradient probe (§2.9) identified as V2's optimum before guidance turns harmful. The calibration transferred from a
+single-seed pilot to the full five-seed run, the shuffled control displaced by the same amount (median ratio 1.008),
+and the nondeterminism floor measured exactly zero. The instrument could have said yes. It said no: best-of-25 came
+out +0.023 Å [−0.013, +0.057], worse on 10 of 15 proteins.
+
+The φ/ψ campaign also says *why*, which the χ campaign could not. Displacing the backbone by 0.3 Å costs about
+0.029 Å of pooled accuracy whether it is aimed by V2 or scrambled — `shuffled − control` is +0.0288 Å with an
+interval excluding zero, and `torsion − shuffled` is +0.0004 Å. The whole cost is attributable to having moved the
+structure; none of it to the direction. Meanwhile the objective itself did improve (V2 loss 0.00882 → 0.00873). So
+the failure is not a weak lever, an absent gradient, or a geometry artefact. Descending this objective simply does
+not move a structure towards its experimental coordinates.
+
+What remains open is the forward model, not the mechanism: §2.9 measured V2's gradient at cosine +0.44 against the
+true one, and a model that tracked the truth more closely would deserve a fresh test. That is Stage 5 work. Within
+Stage 6, with the best forward model available, the strongest lever available, a verified dose and no geometry
+confound, accessibility-guided diffusion does not improve the structures generated. Validation has now carried two
+campaigns and is spent; Test A and Test B remain untouched.
 
 ## 5. Tabulation and the Stage 4 baseline
 

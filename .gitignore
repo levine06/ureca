@@ -39,3 +39,9 @@ stage3/candidate_generation/logs/
 /stage6/logs/
 /stage6/A_normal_openfold/structures/
 /stage6/**/*.svg
+
+# Stage 6: the committed tables live in stage6/results/, which the blanket `results/` rule above would otherwise hide.
+# The A/B tables are tracked only because they were moved there with `git mv`; anything new needs this exception.
+!/stage6/results/
+# Re-running chi_displacement.py writes this uncompressed; the committed copy is the .gz beside it.
+/stage6/results/chi_displacement/per_residue_chi1.csv

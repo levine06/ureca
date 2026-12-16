@@ -1,0 +1,590 @@
+[
+ {
+  "arm": "control",
+  "quantity": "within-protein Spearman(ac_rel_mae_1.4, rmsd_ca)",
+  "mean": 0.19271794871794873,
+  "mean_lo": -0.004978205128205109,
+  "mean_hi": 0.38210512820512815,
+  "median": 0.1476923076923077,
+  "n_positive": 11,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "within-protein Spearman(ac_sc_rel_mae_1.4, rmsd_ca)",
+  "mean": 0.19153846153846155,
+  "mean_lo": -0.0021551282051281936,
+  "mean_hi": 0.3775461538461537,
+  "median": 0.20384615384615384,
+  "n_positive": 10,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "within-protein Spearman(ac_error, rmsd_ca)",
+  "mean": 0.1937435897435898,
+  "mean_lo": -0.010771794871794879,
+  "mean_hi": 0.3951794871794872,
+  "median": 0.21769230769230768,
+  "n_positive": 10,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "within-protein Spearman(ac_rel_mae_1.4, rmsd_ca)",
+  "mean": 0.17748717948717949,
+  "mean_lo": -0.03289999999999996,
+  "mean_hi": 0.3732858974358973,
+  "median": 0.23153846153846153,
+  "n_positive": 11,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "within-protein Spearman(ac_sc_rel_mae_1.4, rmsd_ca)",
+  "mean": 0.1417948717948718,
+  "mean_lo": -0.05133461538461539,
+  "mean_hi": 0.3295435897435897,
+  "median": 0.1176923076923077,
+  "n_positive": 10,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "within-protein Spearman(ac_error, rmsd_ca)",
+  "mean": 0.17107692307692307,
+  "mean_lo": -0.038310256410256385,
+  "mean_hi": 0.3752320512820513,
+  "median": 0.2846153846153846,
+  "n_positive": 9,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "within-protein Spearman(ac_rel_mae_1.4, rmsd_ca)",
+  "mean": 0.21943589743589745,
+  "mean_lo": 0.02769102564102564,
+  "mean_hi": 0.40897692307692307,
+  "median": 0.24461538461538462,
+  "n_positive": 10,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "within-protein Spearman(ac_sc_rel_mae_1.4, rmsd_ca)",
+  "mean": 0.22066666666666668,
+  "mean_lo": 0.026971794871794904,
+  "mean_hi": 0.40789999999999993,
+  "median": 0.25846153846153846,
+  "n_positive": 10,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "within-protein Spearman(ac_error, rmsd_ca)",
+  "mean": 0.20646153846153845,
+  "mean_lo": 0.01522948717948719,
+  "mean_hi": 0.3947192307692308,
+  "median": 0.2169230769230769,
+  "n_positive": 10,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "mean rmsd_ca when picking best-of-25 by ac_rel_mae_1.4",
+  "mean": 1.578142038656926,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": 0.8391979983001724,
+  "n_positive": null,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "mean rmsd_ca when picking best-of-25 by ac_sc_rel_mae_1.4",
+  "mean": 1.579720105540302,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": 0.8391979983001724,
+  "n_positive": null,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "mean rmsd_ca when picking best-of-25 by ac_error",
+  "mean": 1.613750695164094,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": 0.854374994034701,
+  "n_positive": null,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "mean rmsd_ca when picking best-of-25 by ac_rel_mae_1.4",
+  "mean": 1.5912184510215075,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": 0.8405688295719026,
+  "n_positive": null,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "mean rmsd_ca when picking best-of-25 by ac_sc_rel_mae_1.4",
+  "mean": 1.5967230019208918,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": 0.8480056333299489,
+  "n_positive": null,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "mean rmsd_ca when picking best-of-25 by ac_error",
+  "mean": 1.7865022482859674,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": 0.8670609584128872,
+  "n_positive": null,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "mean rmsd_ca when picking best-of-25 by ac_rel_mae_1.4",
+  "mean": 1.4961746186870188,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": 0.8475922999518622,
+  "n_positive": null,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "mean rmsd_ca when picking best-of-25 by ac_sc_rel_mae_1.4",
+  "mean": 1.5751021615578764,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": 0.8232132209313837,
+  "n_positive": null,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "mean rmsd_ca when picking best-of-25 by ac_error",
+  "mean": 1.5262124407287656,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": 0.8584786178489762,
+  "n_positive": null,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "RMSD gain from a perfect ac_rel_mae_1.4 selector",
+  "mean": 0.20372244616692073,
+  "mean_lo": 0.017889813704598106,
+  "mean_hi": 0.5123992409495423,
+  "median": 0.02816431199520042,
+  "n_positive": 11,
+  "n_proteins": 15,
+  "pct_of_oracle": 49.82695858542786,
+  "pct_lo": 24.016887803500406,
+  "pct_hi": 72.71522936950544
+ },
+ {
+  "arm": "control",
+  "quantity": "RMSD gain from a perfect ac_sc_rel_mae_1.4 selector",
+  "mean": 0.20214437928354462,
+  "mean_lo": 0.01608689483073586,
+  "mean_hi": 0.5131300181538313,
+  "median": 0.01228929377109389,
+  "n_positive": 11,
+  "n_proteins": 15,
+  "pct_of_oracle": 49.44099093815844,
+  "pct_lo": 19.465770573408616,
+  "pct_hi": 74.52924543629301
+ },
+ {
+  "arm": "control",
+  "quantity": "RMSD gain from a perfect ac_error selector",
+  "mean": 0.1681137896597527,
+  "mean_lo": 0.008283074939935811,
+  "mean_hi": 0.46251668366005,
+  "median": 0.024753976258035104,
+  "n_positive": 10,
+  "n_proteins": 15,
+  "pct_of_oracle": 41.11770201380968,
+  "pct_lo": 8.047999070099888,
+  "pct_hi": 47.45970811052307
+ },
+ {
+  "arm": "chi",
+  "quantity": "RMSD gain from a perfect ac_rel_mae_1.4 selector",
+  "mean": 0.19446370791360804,
+  "mean_lo": 0.011440881228957192,
+  "mean_hi": 0.49769230797344194,
+  "median": 0.025498787360308306,
+  "n_positive": 10,
+  "n_proteins": 15,
+  "pct_of_oracle": 47.05445349548551,
+  "pct_lo": 14.793527078818093,
+  "pct_hi": 69.61207681443528
+ },
+ {
+  "arm": "chi",
+  "quantity": "RMSD gain from a perfect ac_sc_rel_mae_1.4 selector",
+  "mean": 0.1889591570142235,
+  "mean_lo": 0.0069718281506748235,
+  "mean_hi": 0.4928351683403112,
+  "median": 0.011532948804130028,
+  "n_positive": 10,
+  "n_proteins": 15,
+  "pct_of_oracle": 45.72251533032571,
+  "pct_lo": 8.682106223567356,
+  "pct_hi": 68.0812652973348
+ },
+ {
+  "arm": "chi",
+  "quantity": "RMSD gain from a perfect ac_error selector",
+  "mean": -0.0008200893508520269,
+  "mean_lo": -0.04570179835228919,
+  "mean_hi": 0.03621856760062782,
+  "median": 0.004868086918764725,
+  "n_positive": 8,
+  "n_proteins": 15,
+  "pct_of_oracle": -0.1984373158150054,
+  "pct_lo": -6.7143729575668,
+  "pct_hi": 28.67307162296246
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "RMSD gain from a perfect ac_rel_mae_1.4 selector",
+  "mean": 0.28517751801800123,
+  "mean_lo": 0.013146562330958731,
+  "mean_hi": 0.767308354853475,
+  "median": 0.023618659766430516,
+  "n_positive": 11,
+  "n_proteins": 15,
+  "pct_of_oracle": 68.39544222027608,
+  "pct_lo": 16.214242057223693,
+  "pct_hi": 76.14030572374027
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "RMSD gain from a perfect ac_sc_rel_mae_1.4 selector",
+  "mean": 0.2062499751471437,
+  "mean_lo": 0.017929188978281375,
+  "mean_hi": 0.5220428430504884,
+  "median": 0.013051536888196935,
+  "n_positive": 11,
+  "n_proteins": 15,
+  "pct_of_oracle": 49.46588481501335,
+  "pct_lo": 20.623337371779805,
+  "pct_hi": 75.09865227018071
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "RMSD gain from a perfect ac_error selector",
+  "mean": 0.2551396959762544,
+  "mean_lo": 0.01011070240442596,
+  "mean_hi": 0.7213713760813805,
+  "median": 0.02385649864206585,
+  "n_positive": 12,
+  "n_proteins": 15,
+  "pct_of_oracle": 61.19133252692519,
+  "pct_lo": 7.975120544452047,
+  "pct_hi": 72.54940781420561
+ },
+ {
+  "arm": "control",
+  "quantity": "within-protein SD of ac_rel_mae_1.4",
+  "mean": 0.0021220865347165263,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_positive": null,
+  "n_proteins": 15,
+  "rank_agreement_with_ac_rel_mae": 1.0
+ },
+ {
+  "arm": "control",
+  "quantity": "within-protein SD of ac_sc_rel_mae_1.4",
+  "mean": 0.0025663349948340493,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_positive": null,
+  "n_proteins": 15,
+  "rank_agreement_with_ac_rel_mae": 0.8344615384615384
+ },
+ {
+  "arm": "control",
+  "quantity": "within-protein SD of ac_error",
+  "mean": 0.001881001910071581,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_positive": null,
+  "n_proteins": 15,
+  "rank_agreement_with_ac_rel_mae": 0.8514358974358973
+ },
+ {
+  "arm": "chi",
+  "quantity": "within-protein SD of ac_rel_mae_1.4",
+  "mean": 0.0019693103693902395,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_positive": null,
+  "n_proteins": 15,
+  "rank_agreement_with_ac_rel_mae": 1.0
+ },
+ {
+  "arm": "chi",
+  "quantity": "within-protein SD of ac_sc_rel_mae_1.4",
+  "mean": 0.0023968902280231785,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_positive": null,
+  "n_proteins": 15,
+  "rank_agreement_with_ac_rel_mae": 0.809128205128205
+ },
+ {
+  "arm": "chi",
+  "quantity": "within-protein SD of ac_error",
+  "mean": 0.0017438840853663067,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_positive": null,
+  "n_proteins": 15,
+  "rank_agreement_with_ac_rel_mae": 0.8462051282051282
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "within-protein SD of ac_rel_mae_1.4",
+  "mean": 0.0022391758349209713,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_positive": null,
+  "n_proteins": 15,
+  "rank_agreement_with_ac_rel_mae": 1.0
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "within-protein SD of ac_sc_rel_mae_1.4",
+  "mean": 0.0027961029495414376,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_positive": null,
+  "n_proteins": 15,
+  "rank_agreement_with_ac_rel_mae": 0.8530769230769231
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "within-protein SD of ac_error",
+  "mean": 0.0019297459254415045,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_positive": null,
+  "n_proteins": 15,
+  "rank_agreement_with_ac_rel_mae": 0.8823589743589744
+ },
+ {
+  "arm": "control",
+  "quantity": "percentile rank of the ac_rel_mae_1.4 pick (50 = random)",
+  "mean": 36.666666666666664,
+  "mean_lo": 21.11111111111111,
+  "mean_hi": 54.173611111111015,
+  "median": 20.833333333333332,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "share of own available gain captured by the ac_rel_mae_1.4 pick",
+  "mean": 0.1889193111474966,
+  "mean_lo": -0.16908636789371959,
+  "mean_hi": 0.4972004302653299,
+  "median": 0.37150508156193657,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "percentile rank of the ac_sc_rel_mae_1.4 pick (50 = random)",
+  "mean": 35.277777777777786,
+  "mean_lo": 21.666666666666668,
+  "mean_hi": 48.895833333333236,
+  "median": 33.333333333333336,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "share of own available gain captured by the ac_sc_rel_mae_1.4 pick",
+  "mean": 0.3140344068362934,
+  "mean_lo": 0.11068866289218544,
+  "mean_hi": 0.5202782530852191,
+  "median": 0.28303646617447076,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "percentile rank of the ac_error pick (50 = random)",
+  "mean": 41.94444444444445,
+  "mean_lo": 27.5,
+  "mean_hi": 57.222222222222236,
+  "median": 29.166666666666668,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "share of own available gain captured by the ac_error pick",
+  "mean": 0.13790041618647547,
+  "mean_lo": -0.1527953737427777,
+  "mean_hi": 0.388828141674999,
+  "median": 0.16751591882181763,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "percentile rank of the ac_rel_mae_1.4 pick (50 = random)",
+  "mean": 41.111111111111114,
+  "mean_lo": 24.444444444444446,
+  "mean_hi": 59.16666666666667,
+  "median": 33.333333333333336,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "share of own available gain captured by the ac_rel_mae_1.4 pick",
+  "mean": 0.13647782610675427,
+  "mean_lo": -0.1966393883070243,
+  "mean_hi": 0.44309432927623305,
+  "median": 0.28789651681467243,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "percentile rank of the ac_sc_rel_mae_1.4 pick (50 = random)",
+  "mean": 38.88888888888889,
+  "mean_lo": 24.72222222222223,
+  "mean_hi": 53.05555555555556,
+  "median": 37.5,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "share of own available gain captured by the ac_sc_rel_mae_1.4 pick",
+  "mean": 0.24532641044538667,
+  "mean_lo": 0.03706057913895276,
+  "mean_hi": 0.46230872247079874,
+  "median": 0.22575426238156093,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "percentile rank of the ac_error pick (50 = random)",
+  "mean": 46.3888888888889,
+  "mean_lo": 31.388888888888893,
+  "mean_hi": 61.666666666666664,
+  "median": 50.0,
+  "n_proteins": 15
+ },
+ {
+  "arm": "chi",
+  "quantity": "share of own available gain captured by the ac_error pick",
+  "mean": 0.090370534363902,
+  "mean_lo": -0.18710109820567897,
+  "mean_hi": 0.3618975054748406,
+  "median": 0.14219125971949495,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "percentile rank of the ac_rel_mae_1.4 pick (50 = random)",
+  "mean": 34.44444444444445,
+  "mean_lo": 20.0,
+  "mean_hi": 50.27777777777778,
+  "median": 29.166666666666668,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "share of own available gain captured by the ac_rel_mae_1.4 pick",
+  "mean": 0.2782823002250409,
+  "mean_lo": -0.03556281299116255,
+  "mean_hi": 0.5441526255780363,
+  "median": 0.5316113347183399,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "percentile rank of the ac_sc_rel_mae_1.4 pick (50 = random)",
+  "mean": 32.777777777777786,
+  "mean_lo": 18.888888888888893,
+  "mean_hi": 47.22222222222222,
+  "median": 29.166666666666668,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "share of own available gain captured by the ac_sc_rel_mae_1.4 pick",
+  "mean": 0.33930540418166405,
+  "mean_lo": 0.12132626023062423,
+  "mean_hi": 0.5554424577249344,
+  "median": 0.3246525830000772,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "percentile rank of the ac_error pick (50 = random)",
+  "mean": 29.72222222222223,
+  "mean_lo": 17.22222222222222,
+  "mean_hi": 43.61111111111111,
+  "median": 25.0,
+  "n_proteins": 15
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "share of own available gain captured by the ac_error pick",
+  "mean": 0.37888055826681505,
+  "mean_lo": 0.17543354280008835,
+  "mean_hi": 0.5780828510689998,
+  "median": 0.5316113347183399,
+  "n_proteins": 15
+ },
+ {
+  "arm": "control",
+  "quantity": "absolute gain from ac_rel_mae_1.4 pick, excluding 3T6P_A",
+  "mean": 0.0643326048633065,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_proteins": 14,
+  "pct_of_oracle": 53.36757558686555
+ },
+ {
+  "arm": "chi",
+  "quantity": "absolute gain from ac_rel_mae_1.4 pick, excluding 3T6P_A",
+  "mean": 0.058439901293934615,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_proteins": 14,
+  "pct_of_oracle": 48.07320023618945
+ },
+ {
+  "arm": "shuffled",
+  "quantity": "absolute gain from ac_rel_mae_1.4 pick, excluding 3T6P_A",
+  "mean": 0.05965209964144014,
+  "mean_lo": null,
+  "mean_hi": null,
+  "median": null,
+  "n_proteins": 14,
+  "pct_of_oracle": 49.36086975077301
+ }
+]

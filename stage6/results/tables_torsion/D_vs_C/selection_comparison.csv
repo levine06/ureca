@@ -1,0 +1,16 @@
+entry,split,C_selected_candidates,D_selected_candidates,n_C_winners,n_D_winners,lambda_weight,rmsd_C,rmsd_D,D_minus_C,rmsd_oracle
+1JN3_A,validation,"[""seed_2024/1JN3_A_seed_2024_sample_4_model.cif""]","[""seed_2024/1JN3_A_seed_2024_sample_4_model.cif""]",1,1,0.1,1.0607171644878566,1.0607171644878566,0.0,0.9497075207639569
+1PTF_A,validation,"[""seed_123/1PTF_A_seed_123_sample_5_model.cif""]","[""seed_123/1PTF_A_seed_123_sample_5_model.cif""]",1,1,0.1,0.652966786682471,0.652966786682471,0.0,0.59476032686313
+2A4V_A,validation,"[""seed_7/2A4V_A_seed_7_sample_4_model.cif""]","[""seed_123/2A4V_A_seed_123_sample_3_model.cif""]",1,1,0.1,0.7411959785770568,0.7086370710447025,-0.03255890753235424,0.6752380142852916
+2NVH_A,validation,"[""seed_42/2NVH_A_seed_42_sample_4_model.cif""]","[""seed_42/2NVH_A_seed_42_sample_4_model.cif""]",1,1,0.1,0.8199824933859636,0.8199824933859636,0.0,0.720988575910984
+3DLT_A,validation,"[""seed_7/3DLT_A_seed_7_sample_3_model.cif""]","[""seed_7/3DLT_A_seed_7_sample_3_model.cif""]",1,1,0.1,0.8306944661651329,0.8306944661651329,0.0,0.7853785608772396
+3T6P_A,validation,"[""seed_31337/3T6P_A_seed_31337_sample_3_model.cif""]","[""seed_31337/3T6P_A_seed_31337_sample_3_model.cif""]",1,1,0.1,9.135706514797292,9.135706514797292,0.0,8.019659703048815
+4DXZ_A,validation,"[""seed_2024/4DXZ_A_seed_2024_sample_2_model.cif""]","[""seed_2024/4DXZ_A_seed_2024_sample_2_model.cif""]",1,1,0.1,0.47533228436610914,0.47533228436610914,0.0,0.4571348483168621
+5BOI_A,validation,"[""seed_7/5BOI_A_seed_7_sample_4_model.cif""]","[""seed_7/5BOI_A_seed_7_sample_3_model.cif""]",1,1,0.1,1.5321234975982834,1.3939484121661831,-0.13817508543210022,1.1603688991382508
+5JJO_A,validation,"[""seed_7/5JJO_A_seed_7_sample_2_model.cif""]","[""seed_31337/5JJO_A_seed_31337_sample_4_model.cif""]",1,1,0.1,2.7490392881750854,2.708332371928522,-0.040706916246563196,2.560222811848999
+6F4C_A,validation,"[""seed_123/6F4C_A_seed_123_sample_2_model.cif"", ""seed_123/6F4C_A_seed_123_sample_5_model.cif""]","[""seed_123/6F4C_A_seed_123_sample_2_model.cif""]",2,1,0.1,0.491868048459538,0.48065369792279683,-0.011214350536741191,0.47683569787390856
+6SRL_A,validation,"[""seed_7/6SRL_A_seed_7_sample_1_model.cif""]","[""seed_7/6SRL_A_seed_7_sample_1_model.cif""]",1,1,0.1,1.481259074681146,1.481259074681146,0.0,0.8764168603464251
+6YZE_A,validation,"[""seed_123/6YZE_A_seed_123_sample_5_model.cif""]","[""seed_123/6YZE_A_seed_123_sample_5_model.cif""]",1,1,0.1,1.1187471728629306,1.1187471728629306,0.0,1.0020339812379995
+7DU6_A,validation,"[""seed_123/7DU6_A_seed_123_sample_2_model.cif""]","[""seed_123/7DU6_A_seed_123_sample_2_model.cif""]",1,1,0.1,0.3680973415863122,0.3680973415863122,0.0,0.31414829481782824
+7EHF_A,validation,"[""seed_123/7EHF_A_seed_123_sample_2_model.cif""]","[""seed_123/7EHF_A_seed_123_sample_5_model.cif""]",1,1,0.1,1.856058374621149,1.8052791569244377,-0.05077921769671123,1.6270763395274095
+8PAZ_A,validation,"[""seed_31337/8PAZ_A_seed_31337_sample_1_model.cif""]","[""seed_31337/8PAZ_A_seed_31337_sample_4_model.cif""]",1,1,0.1,0.7416554382262012,0.7544158005020583,0.012760362275857084,0.7158762893267628

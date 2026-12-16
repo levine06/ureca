@@ -1,0 +1,25 @@
+#!/bin/bash
+# Half B of the coupling question: perturb only the backbone (phi/psi) of each experimental structure by controlled
+# amounts and recompute real SASA, isolating d(accessibility error)/d(Ca RMSD) from the side-chain contribution.
+#
+#   qsub stage6/jobs/submit_backbone_sensitivity.pbs
+#
+#PBS -N stage6_bbsens
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+cd /home/mlee116/ureca || exit 1
+mkdir -p /home/mlee116/stage6-runs/logs
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+
+echo "=== $(date) host $(hostname) ==="
+$PY stage6/scripts/backbone_sensitivity.py --out stage6/results/sensitivity_backbone
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC

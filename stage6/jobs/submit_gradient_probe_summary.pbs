@@ -1,0 +1,24 @@
+#!/bin/bash
+# Pool the per-protein gradient probes. Reads only the probe_*.csv files the probe array wrote.
+#
+#   qsub -v DIR=stage6/results/gradient_probe_v2 stage6/jobs/submit_gradient_probe_summary.pbs
+#
+#PBS -N stage6_probe_sum
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=2:mem=8gb
+#PBS -l walltime=00:20:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+cd "$REPO" || exit 1
+mkdir -p /home/mlee116/stage6-runs/logs
+echo "=== $(date) host $(hostname) dir ${DIR:-stage6/results/gradient_probe} ==="
+
+"$PY" stage6/scripts/gradient_probe_summary.py "${DIR:-stage6/results/gradient_probe}"
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC

@@ -1,0 +1,26 @@
+#!/bin/bash
+# Is accessibility error coupled to backbone accuracy at all? The observational half: within-protein correlation
+# between accessibility error and Ca RMSD over the candidates OpenFold3 actually produces. Reads score tables only.
+#
+#   qsub stage6/jobs/submit_sensitivity.pbs
+#
+#PBS -N stage6_sens
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=2:mem=8gb
+#PBS -l walltime=00:20:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+cd /home/mlee116/ureca || exit 1
+mkdir -p /home/mlee116/stage6-runs/logs
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+
+echo "=== $(date) host $(hostname) ==="
+$PY stage6/scripts/sensitivity_observational.py \
+    --pools /home/mlee116/stage6-runs/pools \
+    --out stage6/results/sensitivity
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC

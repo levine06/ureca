@@ -1,0 +1,39 @@
+{
+ "probe": 1.4,
+ "replicates": 5,
+ "targets": [
+  0.25,
+  0.5,
+  1.0,
+  1.5,
+  2.0,
+  3.0,
+  4.0
+ ],
+ "summary": [
+  {
+   "quantity": "d(rel_mae) / d(rmsd_ca), per Angstrom",
+   "mean": 0.024556427671002853,
+   "mean_lo": 0.02107904578390905,
+   "mean_hi": 0.028327177431196608,
+   "median": 0.023220624664424035,
+   "n_proteins": 15
+  },
+  {
+   "quantity": "d(sc_rel_mae) / d(rmsd_ca), per Angstrom",
+   "mean": 0.02922708124538209,
+   "mean_lo": 0.025351642494897193,
+   "mean_hi": 0.03344569746576855,
+   "median": 0.02891799319172679,
+   "n_proteins": 15
+  },
+  {
+   "quantity": "observed candidate rel_mae / curve prediction at the same RMSD",
+   "mean": 1.7783214570309154,
+   "mean_lo": null,
+   "mean_hi": null,
+   "median": null,
+   "n_proteins": 15
+  }
+ ]
+}

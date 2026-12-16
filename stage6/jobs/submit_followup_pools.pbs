@@ -1,0 +1,25 @@
+#!/bin/bash
+# Stage 6 follow-up on the scored pools: real-SASA accessibility agreement and the best-of-25 oracle comparison.
+# Reads only the three candidate_scores.csv files score_pools.py wrote; regenerates and rescores nothing.
+#
+#   qsub stage6/jobs/submit_followup_pools.pbs
+#
+#PBS -N stage6_followup
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=2:mem=8gb
+#PBS -l walltime=00:20:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+cd "$REPO" || exit 1
+mkdir -p /home/mlee116/stage6-runs/logs
+
+echo "=== $(date) host $(hostname) ==="
+$PY stage6/scripts/followup_pools.py \
+    --pools /home/mlee116/stage6-runs/pools \
+    --out stage6/results/followup
+echo "=== $(date) rc=$? ==="

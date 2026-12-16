@@ -1,0 +1,4 @@
+quantity,mean,mean_lo,mean_hi,median,n_proteins
+"d(rel_mae) / d(rmsd_ca), per Angstrom",0.024556427671002853,0.02107904578390905,0.028327177431196608,0.023220624664424035,15
+"d(sc_rel_mae) / d(rmsd_ca), per Angstrom",0.02922708124538209,0.025351642494897193,0.03344569746576855,0.02891799319172679,15
+observed candidate rel_mae / curve prediction at the same RMSD,1.7783214570309154,,,,15

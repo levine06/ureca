@@ -1,0 +1,26 @@
+#!/bin/bash
+# Measure net backbone displacement for whatever guided arms the calibration pilot has finished.
+# Reads the pilot's structures and the existing control pool; generates nothing.
+#
+#   qsub stage6/jobs/submit_pilot_displacement_summary.pbs
+#
+#PBS -N stage6_disp_sum
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=2:mem=8gb
+#PBS -l walltime=00:20:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+cd "$REPO" || exit 1
+echo "=== $(date) host $(hostname) ==="
+
+"$PY" stage6/scripts/pilot_displacement.py \
+    --pilot-dir ${DIR:-/home/mlee116/stage6-runs/pilot_displacement} \
+    --out "${RESULTS:-stage6/results/pilot_displacement}"
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC

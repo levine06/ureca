@@ -29,8 +29,14 @@ cd "$REPO" || exit 1
 mkdir -p "$OUT/logs"
 export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
 
-ARMS=(control chi shuffled)
-ARM=${ARMS[${PBS_ARRAY_INDEX:-0}]}
+# Default is the chi campaign's three arms. The phi/psi campaign has four (its control is regenerated rather than
+# reused, and control2 measures the nondeterminism floor inside that campaign), so it is scored with
+#   qsub -v RUNS=/home/mlee116/stage6-runs/campaign_torsion,OUT=/home/mlee116/stage6-runs/pools_torsion,\
+#        ARMLIST="control control2 torsion shuffled" -J 0-3 stage6/jobs/submit_score_pools.pbs
+read -r -a ARMS <<<"${ARMLIST:-control chi shuffled}"
+IDX=${PBS_ARRAY_INDEX:-0}
+[ "$IDX" -lt "${#ARMS[@]}" ] || { echo "FATAL: index $IDX past ${#ARMS[@]} arms"; exit 1; }
+ARM=${ARMS[$IDX]}
 echo "=== $(date) host $(hostname) scoring pool $ARM ==="
 
 $PY stage6/scripts/score_pools.py --runs "$RUNS" --out "$OUT" --arms "$ARM" --workers "${NCPUS:-8}" --python "$PY"

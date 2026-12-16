@@ -1,0 +1,98 @@
+{
+ "built_utc": "2026-12-15T15:52:35.470302+00:00",
+ "lambda": 0.1,
+ "lambda_source": "frozen rule",
+ "scaling": "z",
+ "tie_tolerance": 1e-09,
+ "unchanged_tolerance_A": 0.01,
+ "frozen_rule": {
+  "path": "/home/mlee116/ureca/stage4/results/frozen_rule.json",
+  "sha256": "9bc98fd90cc437a7053b5e0636954cd9c625fa45b66037cd81dd7b49dc4f6e36",
+  "frozen_hash": "ba55e5baaf0576b9fa438c1be178d79c008fc562",
+  "lambda": 0.1,
+  "selected_on": [
+   "validation"
+  ],
+  "note": "lambda is applied to the pools below WITHOUT refitting; if a pool differs from the Stage 4 one, that is out-of-sample use of a pre-registered value, not a new selection"
+ },
+ "columns": {
+  "confidence": "rank_score",
+  "accessibility_error": "ac_error",
+  "rmsd": "rmsd_ca"
+ },
+ "conditions": {
+  "A": {
+   "folder": "A",
+   "rule": "confidence",
+   "lambda": 0.0,
+   "n_proteins": 15,
+   "n_candidates": 375,
+   "pool_files": [
+    {
+     "path": "/home/mlee116/stage6-runs/pools_torsion/control/scores/candidate_scores.csv",
+     "sha256": "483e5a8cc5e55008f6d454d4407da9e11e6de077b92b06dd7ead1eb91ad02d11"
+    }
+   ]
+  },
+  "B": {
+   "folder": "B",
+   "rule": "combined",
+   "lambda": 0.1,
+   "n_proteins": 15,
+   "n_candidates": 375,
+   "pool_files": [
+    {
+     "path": "/home/mlee116/stage6-runs/pools_torsion/control/scores/candidate_scores.csv",
+     "sha256": "483e5a8cc5e55008f6d454d4407da9e11e6de077b92b06dd7ead1eb91ad02d11"
+    }
+   ]
+  },
+  "C": {
+   "folder": "C",
+   "rule": "confidence",
+   "lambda": 0.0,
+   "n_proteins": 15,
+   "n_candidates": 375,
+   "pool_files": [
+    {
+     "path": "/home/mlee116/stage6-runs/pools_torsion/torsion/scores/candidate_scores.csv",
+     "sha256": "829703bf61df7ccced4cef25062eefd55cafc8769b1e42c8a4effd4d30e598d3"
+    }
+   ]
+  },
+  "D": {
+   "folder": "D",
+   "rule": "combined",
+   "lambda": 0.1,
+   "n_proteins": 15,
+   "n_candidates": 375,
+   "pool_files": [
+    {
+     "path": "/home/mlee116/stage6-runs/pools_torsion/torsion/scores/candidate_scores.csv",
+     "sha256": "829703bf61df7ccced4cef25062eefd55cafc8769b1e42c8a4effd4d30e598d3"
+    }
+   ]
+  },
+  "E": {
+   "folder": "E",
+   "rule": "confidence",
+   "lambda": 0.0,
+   "n_proteins": 15,
+   "n_candidates": 375,
+   "pool_files": [
+    {
+     "path": "/home/mlee116/stage6-runs/pools_torsion/shuffled/scores/candidate_scores.csv",
+     "sha256": "4a8e7fc9ab60013a0b3972b4e8cef002ececcb793886e11311475e1e5a3700ab"
+    }
+   ]
+  }
+ },
+ "comparisons": [
+  "B:A=B_vs_A",
+  "D:C=D_vs_C",
+  "C:A=C_vs_A",
+  "D:B=D_vs_B",
+  "E:A=E_vs_A",
+  "C:E=C_vs_E"
+ ]
+}

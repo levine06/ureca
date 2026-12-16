@@ -1,0 +1,25 @@
+#!/bin/bash
+# Does a guidance correction survive to the next diffusion step, or does the prior erase it?
+# Reads the per-step logs the campaign already wrote; generates nothing.
+#
+#   qsub stage6/jobs/submit_guidance_persistence.pbs
+#
+#PBS -N stage6_persist
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=2:mem=8gb
+#PBS -l walltime=00:30:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+cd /home/mlee116/ureca || exit 1
+echo "=== $(date) host $(hostname) ==="
+/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python \
+    stage6/scripts/guidance_persistence.py \
+    --runs "${RUNS:-/home/mlee116/stage6-runs/campaign_torsion}" \
+    --arm "${ARM:-torsion}" \
+    --out "${RESULTS:-stage6/results/campaign_torsion}"
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC
