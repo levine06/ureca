@@ -22,6 +22,15 @@ Retention R = D_final / C_final.  R ~ 1 means corrections persist and compound; 
 one and the lever is fighting the sampler rather than steering it; R > 1 means guidance moved the rollout into a
 different basin and the gain grew on its own.
 
+Besides the totals, the step-by-step trace (C_t and D_t at every step of the guided window) is written for every
+rollout and averaged, first within each protein and then over proteins, so the time course does not rest on one
+example rollout:
+
+    persistence_trace_by_protein.csv   per protein and step: mean C_t, mean D_t, number of rollouts
+    persistence_trace_mean.csv         per step: mean over proteins of C_t and D_t with 95% bootstrap intervals, and
+                                       each as a fraction of its own value at the last guided step
+    persistence_trace.csv              the single example rollout, unchanged
+
 Note what this does NOT measure: whether the accessibility gain is worth anything structurally. It measures only
 whether the gain the forward model delivers reaches the final structure.
 """
@@ -47,6 +56,44 @@ def load(seed_dir, arm, entry):
     return d if len(d) else None
 
 
+def write_mean_trace(tr, out):
+    """Average the per-rollout traces within each protein, then over proteins, and report how the realised gain
+    accumulates through the window compared with the applied gain."""
+    by = (tr.groupby(["entry", "step"])
+            .agg(cumulative_applied=("cumulative_applied", "mean"), realised=("realised", "mean"),
+                 n_rollouts=("realised", "size"))
+            .reset_index())
+    by.to_csv(out / "persistence_trace_by_protein.csv", index=False)
+
+    rows = []
+    for step, g in by.groupby("step"):
+        ca, ca_lo, ca_hi = boot(g.cumulative_applied.values)
+        re, re_lo, re_hi = boot(g.realised.values)
+        rows.append(dict(step=int(step), n_proteins=len(g), cumulative_applied=ca, applied_lo=ca_lo, applied_hi=ca_hi,
+                         realised=re, realised_lo=re_lo, realised_hi=re_hi))
+    m = pd.DataFrame(rows).sort_values("step")
+    # Only steps every protein contributes to, so the curve is not distorted by proteins entering or leaving it.
+    full = m[m.n_proteins == m.n_proteins.max()]
+    last = full.iloc[-1]
+    m["applied_frac_of_last"] = m.cumulative_applied / last.cumulative_applied if last.cumulative_applied else np.nan
+    m["realised_frac_of_last"] = m.realised / last.realised if last.realised else np.nan
+    m.to_csv(out / "persistence_trace_mean.csv", index=False)
+
+    print(f"\n=== mean trace over {int(m.n_proteins.max())} proteins ({len(tr.groupby(['entry', 'seed', 'sample']))} "
+          f"rollouts), averaged within protein first ===")
+    show = m.iloc[::max(1, len(m) // 12)]
+    if m.iloc[-1].step not in set(show.step):
+        show = pd.concat([show, m.iloc[[-1]]])
+    print(show[["step", "n_proteins", "cumulative_applied", "realised", "realised_lo", "realised_hi",
+                "applied_frac_of_last", "realised_frac_of_last"]].round(6).to_string(index=False))
+    f = m[m.step.isin(full.step)]
+    for share in (0.5, 0.9):
+        hit_r = f[f.realised_frac_of_last >= share].step.min()
+        hit_a = f[f.applied_frac_of_last >= share].step.min()
+        print(f"  first step reaching {share:.0%} of the final value: applied {hit_a}, realised {hit_r}")
+    print("  (if realised reaches 90% well before applied does, corrections late in the window are not surviving)")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", type=Path, default=Path("/home/mlee116/stage6-runs/campaign_torsion"))
@@ -55,7 +102,7 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("stage6/results/campaign_torsion"))
     a = ap.parse_args()
 
-    rows, traces = [], []
+    rows, traces, all_traces = [], [], []
     for seed_dir in sorted(a.runs.glob("*/seed_*")):
         entry, seed = seed_dir.parent.name, int(seed_dir.name.replace("seed_", ""))
         g, c = load(seed_dir, a.arm, entry), load(seed_dir, a.reference, entry)
@@ -80,6 +127,14 @@ def main():
                              retention=D_final / C_final if C_final else np.nan,
                              loss_start=float(gi.loc[steps[0], "loss_before"]),
                              loss_end=float(gi.loc[probe_step, "loss_before"])))
+            # Full trace for every rollout, over every step of its guided window (first to last applied step) that both
+            # arms logged. A step where guidance was attempted but not applied adds nothing to C_t but still has a D_t.
+            window = [t for t in gi.index if steps[0] <= t <= last and t in cs.index]
+            cum_all = gain.reindex(window, fill_value=0.0).cumsum()
+            for t in window:
+                all_traces.append(dict(entry=entry, seed=seed, sample=int(s), step=int(t),
+                                       cumulative_applied=float(cum_all.loc[t]),
+                                       realised=float(gi.loc[t, "loss_before"] - cs.loc[t])))
             if entry == sorted({p.parent.name for p in a.runs.glob("*/seed_*")})[0] and seed == 42 and s == 0:
                 cum = gain.cumsum()
                 for t in steps:
@@ -107,6 +162,9 @@ def main():
     mr, lr, hr = boot(per.realised.values)
     print(f"applied_total  mean {ma:+.6f}  [{la:+.6f}, {ha:+.6f}]")
     print(f"realised       mean {mr:+.6f}  [{lr:+.6f}, {hr:+.6f}]")
+
+    if all_traces:
+        write_mean_trace(pd.DataFrame(all_traces), a.out)
 
     if traces:
         t = pd.DataFrame(traces)
