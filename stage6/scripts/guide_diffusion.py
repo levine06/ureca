@@ -59,13 +59,28 @@ PEPTIDE_CN = 1.329   # A, C(i)-N(i+1)
 CLASH_CA = 4.0       # A, C-alpha pairs closer than this with |i - j| >= 3 are counted as clashes
 
 
-def find_entry(name):
+def find_entry(name, extra_csv=None, extra_truth=None):
+    """Metadata row and truth-accessibility path for `name`, searched in the four Stage 1 splits.
+
+    `extra_csv` adds one more protein list, searched FIRST, for sets that are not Stage 1 splits -- the oracle experiment's spare
+    proteins, say. It needs `extra_truth`, the directory holding that set's `<entry>.npz`, because the truth folder
+    cannot be inferred from a split name that does not exist. Both default to None, so every existing caller is
+    unaffected.
+    """
+    if extra_csv is not None:
+        if extra_truth is None:
+            sys.exit("find_entry: extra_csv given without extra_truth; the truth directory cannot be inferred")
+        df = pd.read_csv(extra_csv)
+        hit = df[(df.pdb_id + "_" + df.label_chain_id) == name]
+        if len(hit):
+            return hit.iloc[0], Path(extra_truth) / f"{name}.npz"
     for split, folder in (("development", "results"), ("validation", "results"), ("test_a", "results_test"), ("test_b", "results_test")):
         df = pd.read_csv(ROOT / "stage1/datasets" / f"{split}.csv")
         hit = df[(df.pdb_id + "_" + df.label_chain_id) == name]
         if len(hit):
             return hit.iloc[0], TRUTH / folder / f"{name}.npz"
-    sys.exit(f"{name} not found in the Stage 1 datasets")
+    where = f" or {extra_csv}" if extra_csv is not None else ""
+    sys.exit(f"{name} not found in the Stage 1 datasets{where}")
 
 
 def superpose(x, ref, mask):
@@ -515,6 +530,10 @@ def main():
     p.add_argument("--repair-steps", type=int, default=0,
                    help="leave this many FINAL steps unguided, so the OpenFold3 prior can repair the geometry guidance left "
                         "behind. With 0 the last guided step's damage reaches the output unrepaired")
+    p.add_argument("--csv", help="protein list outside the four Stage 1 splits (the oracle experiment's spares, say). "
+                                 "Searched "
+                                 "before the splits, and requires --truth-dir")
+    p.add_argument("--truth-dir", help="directory of <entry>.npz truth files for --csv")
     p.add_argument("--runner-yaml", default=str(ROOT / "cpu_inference.yml"))
     p.add_argument("--threads", type=int, default=8)
     p.add_argument("--msa-glob", help="extra glob for a cached main MSA .npz, if it is not under the Stage 3 candidates tree")
@@ -528,7 +547,7 @@ def main():
     p.add_argument("--out", required=True)
     a = p.parse_args()
 
-    row, truth = find_entry(a.entry)
+    row, truth = find_entry(a.entry, a.csv, a.truth_dir)
     d = np.load(truth, allow_pickle=True)
     rel = d["rel_1.4"].astype(float)
     ref = torch.tensor(np.clip(np.nan_to_num(rel), 0, 1), dtype=torch.float32)

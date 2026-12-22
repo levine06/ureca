@@ -178,6 +178,8 @@ def main():
     ap.add_argument("--probe", type=float, default=1.4)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--v2-params", type=Path, default=V2_PARAMS)
+    ap.add_argument("--truth-dir", type=Path, default=TRUTH_DIR,
+                    help="directory of per-entry truth-accessibility .npz files; the Stage 1 split results by default")
     ap.add_argument("--no-v2", action="store_true", help="oracle and random arms only")
     a = ap.parse_args()
 
@@ -200,7 +202,7 @@ def main():
 
     for entry in entries:
         m = meta.get(entry)
-        tpath = TRUTH_DIR / f"{entry}.npz"
+        tpath = a.truth_dir / f"{entry}.npz"
         if m is None or not tpath.exists():
             print(f"  skip {entry}: no metadata or truth file")
             continue

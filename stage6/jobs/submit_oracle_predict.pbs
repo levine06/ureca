@@ -1,0 +1,98 @@
+#!/bin/bash
+# Stage 6 oracle-ceiling experiment, step 2: one unguided control rollout per spare protein, fetching the MSA on the way.
+#
+# Why these are combined. OpenFold3 fetches the MSA inside its own predict pipeline, so there is no way to fetch one
+# without running a rollout. Stage 6's staging job accepted that and threw the structures away; here the rollout we
+# have to run is exactly the one we need, so nothing is wasted. The cost is that the CPU sits idle while the MMseqs2
+# server works (observed in Stage 6: 150-1050 s typically, once 6467 s).
+#
+# Arm settings are Stage 6's `control` verbatim -- `--model v2 --step-rms 0`, the guidance hook attached but applying
+# zero displacement -- so these structures are directly comparable to the Stage 6 control pool, not merely similar.
+#
+# Politeness: 75 proteins means 75 requests to a free public service. Elements are staggered by 60 s, which given the
+# observed fetch times keeps roughly 3-20 requests in flight rather than 75.
+#
+#   qsub stage6/jobs/submit_oracle_predict.pbs
+#
+#PBS -N s6_oracle_pred
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-74
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=16:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+CACHE=/home/mlee116/stage6-runs/msa_cache
+OUT=/home/mlee116/stage6-runs/oracle/pools/control/predictions
+CSV=$REPO/stage6/datasets/spares.csv
+TRUTH=$REPO/stage3/truth_accessibility/results_spares
+SEED=42
+SAMPLES=5
+
+cd "$REPO" || exit 1
+mkdir -p "$CACHE" "$OUT"
+export OMP_NUM_THREADS=${NCPUS:-8} MKL_NUM_THREADS=${NCPUS:-8}
+THREADS=${NCPUS:-8}
+IDX=${PBS_ARRAY_INDEX:-0}
+
+# spares.csv is already sorted shortest-first, so cheap proteins fail first if anything is wrong.
+read -r ENTRY NRES SHA <<<"$($PY -I -c "
+import csv, hashlib, sys
+rows=[(r['pdb_id']+'_'+r['label_chain_id'], r['sequence']) for r in csv.DictReader(open('$CSV'))]
+if $IDX >= len(rows): sys.exit('index past end')
+e,s = rows[$IDX]
+print(e, len(s), hashlib.sha256(s.encode()).hexdigest())
+")"
+# An empty read here would send an unquoted empty --entry into guide_diffusion.py and run the wrong protein, or none.
+[ -n "$ENTRY" ] && [ -n "$SHA" ] || { echo "FATAL: no protein at array index $IDX in $CSV"; exit 1; }
+# Step 1 must have run: guide_diffusion.py reads the truth profile even for a zero-displacement control arm.
+[ -f "$TRUTH/$ENTRY.npz" ] || { echo "FATAL: no truth file $TRUTH/$ENTRY.npz; run submit_truth.pbs first"; exit 1; }
+
+DIR="$OUT/$ENTRY"
+echo "=== $(date) host $(hostname) element $IDX  $ENTRY ($NRES res) ==="
+echo "    sha $SHA"
+
+if [ "$(find "$DIR" -name '*_model.cif' 2>/dev/null | wc -l)" -ge "$SAMPLES" ]; then
+    echo "already have $SAMPLES structures for $ENTRY; nothing to do"
+    exit 0
+fi
+
+# Reuse an MSA already on disk for this exact sequence before asking the server for it.
+MSA_ARGS=()
+FOUND=$(find "$CACHE" /home/mlee116/stage6-runs /home/mlee116/stage3-predictions-test -name "$SHA.npz" 2>/dev/null | head -1)
+if [ -n "$FOUND" ]; then
+    echo "    using cached MSA $FOUND"
+    MSA_ARGS=(--msa-glob "$FOUND")
+else
+    SLEEP=$(( IDX * 60 ))
+    echo "    no cached MSA; waiting ${SLEEP}s before contacting the server"
+    sleep "$SLEEP"
+    if ! curl -s -o /dev/null --max-time 30 -w '%{http_code}' https://api.colabfold.com/ | grep -qE '^[0-9]+$'; then
+        echo "FATAL: colabfold API not reachable from $(hostname)"
+        exit 1
+    fi
+    MSA_ARGS=(--use-msa-server)
+fi
+
+T0=$SECONDS
+$PY stage6/scripts/guide_diffusion.py \
+    --entry "$ENTRY" --csv "$CSV" --truth-dir "$TRUTH" --seeds "$SEED" --num-diffusion-samples "$SAMPLES" \
+    --model v2 --step-rms 0 --threads "$THREADS" \
+    "${MSA_ARGS[@]}" --out "$DIR"
+RC=$?
+ELAPSED=$(( SECONDS - T0 ))
+
+# Keep the fetched MSA so the probe, and anything later, never asks the server for this sequence again.
+if [ -z "$FOUND" ]; then
+    NEW=$(find "$DIR" -name "$SHA.npz" | head -1)
+    [ -n "$NEW" ] && cp "$NEW" "$CACHE/$SHA.npz" && echo "    cached MSA -> $CACHE/$SHA.npz"
+fi
+
+N=$(find "$DIR" -name '*_model.cif' 2>/dev/null | wc -l)
+echo "=== $(date) $ENTRY rc=$RC, ${ELAPSED}s, $N structures (expected $SAMPLES) ==="
+[ "$N" -ge "$SAMPLES" ] || { echo "FATAL: $ENTRY produced $N of $SAMPLES structures"; exit 1; }
+exit $RC

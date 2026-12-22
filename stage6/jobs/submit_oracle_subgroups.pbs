@@ -1,0 +1,27 @@
+#!/bin/bash
+# Stage 6 oracle-ceiling experiment, step 3: freeze the pLDDT subgroups and evaluate the headroom guard.
+#
+# Must run, and its output must be committed, BEFORE the probe -- see Section 4.4 of stage6/ORACLE_PREREGISTRATION.md.
+# It reads only the control rollouts and the experimental mmCIFs, never any probe output.
+#
+#   qsub stage6/jobs/submit_oracle_subgroups.pbs
+#
+#PBS -N s6_oracle_sub
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+cd "$REPO" || exit 1
+export OMP_NUM_THREADS=${NCPUS:-4} MKL_NUM_THREADS=${NCPUS:-4}
+
+echo "=== $(date) host $(hostname) ==="
+$PY stage6/scripts/oracle_subgroups.py --out "$REPO/stage6/datasets/oracle_subgroups.csv"
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC

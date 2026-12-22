@@ -1,0 +1,52 @@
+#!/bin/bash
+# Stage 6 oracle-ceiling experiment, step 1: experimental coordinates and true accessibility for the 75 spare proteins.
+#
+# Downloads each mmCIF into the shared cif_cache, then computes relative SASA at the same probe radii, point count and
+# masking rules every earlier stage used. Nothing here depends on a prediction, so it carries no outcome information;
+# it is the experimental ground truth, and it is identical whatever this stage later finds.
+#
+# Two passes, because the download is network-bound and the SASA is CPU-bound, and mixing them makes a partial failure
+# hard to read. The second pass is --offline, so it fails loudly rather than silently re-fetching.
+#
+#   qsub stage6/jobs/submit_oracle_truth.pbs
+#
+#PBS -N s6_oracle_truth
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+CACHE=/home/mlee116/accessibility-run/accessfold/cif_cache
+OUT=$REPO/stage3/truth_accessibility/results_spares
+CSV=$REPO/stage6/datasets/spares.csv
+
+# accessfold is not pip-installed into the openfold3 env; every other script reaches it by path, so do the same here.
+export PYTHONPATH="$REPO/stage3/truth_accessibility/src${PYTHONPATH:+:$PYTHONPATH}"
+
+cd "$REPO/stage3/truth_accessibility" || exit 1
+echo "=== $(date) host $(hostname) ==="
+[ -f "$CSV" ] || { echo "FATAL: no protein list at $CSV"; exit 1; }
+mkdir -p "$OUT"
+
+echo "--- pass 1: download ---"
+$PY compute_truth_accessibility.py --csv "$CSV" --cache-dir "$CACHE" --out "$OUT" \
+    --download-only --workers 8
+RC=$?
+[ $RC -eq 0 ] || { echo "FATAL: download pass failed rc=$RC"; exit $RC; }
+
+echo "--- pass 2: accessibility (offline) ---"
+$PY compute_truth_accessibility.py --csv "$CSV" --cache-dir "$CACHE" --out "$OUT" \
+    --offline --workers 8
+RC=$?
+
+N=$(ls "$OUT"/*.npz 2>/dev/null | wc -l)
+echo "=== $(date) rc=$RC, $N truth files in $OUT (expected 75) ==="
+# A partial run is a failure here: the pre-registered set is 75 proteins, and quietly proceeding with fewer would
+# change the analysis set after the fact.
+[ "$N" -eq 75 ] || { echo "FATAL: expected 75 truth files, found $N"; exit 1; }
+exit $RC
