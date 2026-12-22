@@ -155,6 +155,11 @@ qsub stage5/submit_fit_v2.pbs       # or: python stage5/fit_accessibility_v2.py 
 Outputs to `<dir>`: `accessibility_v2.pt`, `calibrated_params_v2.json`, `validation_metrics_v2.json`,
 `chi_sensitivity.json`, `candidate_diagnostic.csv`.
 
+A copy of that fit is committed under [results/](results/) so the model can be loaded without re-running it or
+reaching the run directory: `accessibility_v2.pt` is 3.6 kB (45 parameters plus `tau`). Stage 6 loads the run-
+directory copy; the committed one is byte-identical and exists so the fit can be inspected, re-validated or used
+elsewhere. If the model is ever refitted, both have to move together or Stage 6 will silently keep using the old one.
+
 ## Limitations
 
 - C-alpha neighbour density ignores side-chain orientation, so it cannot reproduce exact SASA; it gives

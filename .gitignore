@@ -45,3 +45,14 @@ stage3/candidate_generation/logs/
 !/stage6/results/
 # Re-running chi_displacement.py writes this uncompressed; the committed copy is the .gz beside it.
 /stage6/results/chi_displacement/per_residue_chi1.csv
+
+# Stage 5: the fitted v2 model and its fit report, so the model can be loaded without the run directory.
+# Named one by one rather than un-ignoring the folder: everything else fit_accessibility_v2.py writes is a
+# working output that belongs only on disk.
+!/stage5/results/
+/stage5/results/*
+!/stage5/results/accessibility_v2.pt
+!/stage5/results/calibrated_params_v2.json
+!/stage5/results/validation_metrics_v2.json
+!/stage5/results/chi_sensitivity.json
+!/stage5/results/candidate_diagnostic.csv

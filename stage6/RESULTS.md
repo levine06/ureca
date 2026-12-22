@@ -719,10 +719,13 @@ on the high-headroom subgroup is −0.006 Å against a per-protein standard devi
 
     n = (1.96 + 0.84)^2 * 0.179^2 / 0.03^2  ~=  280 proteins
 
-against Stage 1's entire filtered candidate pool of 295, of which at most ~23 are spare after the test splits and
-cluster deduplication are honoured. The standard deviation is itself estimated from 5 proteins and so is uncertain
-by roughly a factor of two either way, putting the requirement somewhere between ~100 and ~2000; the conclusion is
-unchanged at any point in that range. Curating a harder dataset cannot rescue this effect size within this project.
+against the 75 proteins actually available: Stage 1's filtered pool holds 295 candidates, 210 of which are in no
+split, falling to 175 in 75 clusters that no split touches, and to 75 once one protein per cluster is taken. The
+standard deviation is itself estimated from 5 proteins and so is uncertain by roughly a factor of two either way,
+putting the requirement somewhere between ~100 and ~2000. Even at the optimistic end, and even if every one of the
+75 were hard, the set is short by a factor of at least 1.5 and more likely 4. It is adequately powered only for an
+effect the size of the oracle's own (−0.072 Å, n ~= 48), which is the ceiling of the approach rather than anything
+V2 delivers. Curating a harder dataset cannot rescue the predicted effect size within this project.
 
 Two design cautions for any such attempt. Selecting proteins on *measured* control RMSD selects on the outcome
 variable, so regression to the mean will make any re-draw look better — the selector has to be something known
@@ -758,22 +761,38 @@ The number is confirmed independently: §2.12's final-structure V2 losses are co
 0.00873, a gap of 0.00009, which is `realised` to the digit. Two calculations over different files — one summing
 per-step logs during the rollout, the other evaluating finished mmCIFs — agree exactly.
 
-A single rollout (1JN3_A, seed 123, sample 0; [persistence_trace.csv](results/campaign_torsion/persistence_trace.csv))
-illustrates the time course:
+**The time course, over all 375 rollouts.** Guidance runs steps 140–179 of 200; the final 20 are `repair_steps`,
+left unguided so the sampler can restore geometry. Averaging within each protein first, then over the 15
+([persistence_trace_mean.csv](results/campaign_torsion/persistence_trace_mean.csv)):
 
-| guided step | cumulative applied | realised |
-|---|---|---|
-| 140 | −0.000004 | 0.000000 |
-| 152 | −0.000048 | −0.000009 |
-| 164 | −0.000099 | −0.000022 |
-| 170 | −0.000120 | −0.000026 |
-| 176 | −0.000136 | −0.000027 |
-| 179 | −0.000143 | −0.000027 |
+| guided step | cumulative applied | realised | 95% CI on realised | applied, % of final | realised, % of final |
+|---|---|---|---|---|---|
+| 140 | −0.000065 | 0.000000 | [0, 0] | 2.8% | 0.0% |
+| 152 | −0.000862 | −0.000012 | [−0.000031, +0.000006] | 37.5% | 14.3% |
+| 161 | −0.001468 | −0.000029 | [−0.000061, +0.000004] | 63.9% | 33.6% |
+| 170 | −0.002018 | −0.000054 | [−0.000104, −0.000006] | 87.8% | 62.0% |
+| 176 | −0.002232 | −0.000076 | [−0.000139, −0.000016] | 97.1% | 87.8% |
+| 179 | −0.002300 | −0.000086 | [−0.000155, −0.000021] | 100% | 100% |
 
-The applied column keeps accumulating to the last step. The realised column **stops growing around step 170** and
-the final three applications deliver nothing. In this rollout the loss is not a constant leak but saturation. Whether
-all rollouts saturate this way has not been checked: the per-step trace averaged over the 375 rollouts would settle it,
-and can be computed from the existing logs.
+First step reaching 50% of its own final value: applied 157, **realised 167**. At 90%: applied 172, **realised 177**.
+
+**This corrects an earlier reading of this section.** A single example rollout showed the realised gain flattening
+around step 170 while corrections kept being applied, and that was described here as saturation. Averaged over all
+375 rollouts it is false, and the truth is the opposite: the realised curve *lags* the applied curve throughout and
+is still accelerating at the last guided step. The example chosen was 1JN3_A, whose `applied_total` of −0.000101 is
+the smallest magnitude in the set — an unrepresentative rollout, generalised from. The mean trace settles it.
+
+**So the losses fall on the early corrections, not the late ones.** A correction applied at step 145 has 35 guided
+steps plus 20 repair steps in which to be undone; one applied at step 178 has almost none. Retention therefore rises
+monotonically through the window, and the last few applications are the most efficient ones, not wasted ones. The
+20 unguided repair steps do not erode further: `realised` measured at step 180 (−0.000090) matches the gap in the
+finished structures (0.00009).
+
+This rules out the most obvious schedule fix. **Moving guidance earlier would lower retention, not raise it** — the
+early part of the window is exactly where corrections already fail to survive. If the window is the lever at all, it
+points the other way: guidance currently stops 20 steps before the end, and those last steps are where corrections
+stick best. Shortening `repair_steps` is the cheap test, with the geometry counters (currently 0 peptide C–N
+outliers in 1500 structures) as the stopping criterion. That test was run: §2.15.
 
 Four proteins have negative retention (5JJO_A, 2A4V_A, 7EHF_A, 6F4C_A): their accumulated gain left the final
 structure *worse* on the objective than the matched control. 3T6P_A's retention of +0.94 should be ignored — its
@@ -785,13 +804,94 @@ reasoning assumes the push arrives. It does not. A forward model with perfect di
 what it delivers absorbed by the prior, so the ceiling on forward-model work is roughly a tenth of what §2.9's
 single-step probe suggests. This suggests the binding constraint is the delivery mechanism — the schedule, the guidance window,
 or the fact that guidance and the denoiser are pulling against each other at every step — not the accuracy of
-the gradient being delivered.
+the gradient being delivered. **§2.15 tests that suggestion directly and refutes it**: placement improves delivery by
+about 30%, and the better-delivering arm is the less accurate one.
 
 Two cautions. This measures retention of the **accessibility loss**, not of structural accuracy; a correction could
 in principle be absorbed in the objective while leaving a structural trace, though §2.12 gives no sign of one. And
 "erased" is operational, not mechanistic: the data show the gain does not reach the final structure, not whether the
 sampler reverses the specific atoms that moved or settles into a nearby conformation with similar accessibility.
 Distinguishing those needs a per-residue trace, which these logs do not carry.
+
+### 2.15 Is delivery the binding constraint? The late-window experiment
+
+§2.14 left one hypothesis standing: guidance fails because only ~4–9% of what it applies reaches the final structure,
+and marginal retention rises sharply through the window (1.2% at steps 140–147, 12.6% at 172–179). If delivery is the
+constraint, moving the same calibrated dose into the high-retention band should deliver more of the objective, and the
+accuracy effect should follow. [submit_delivery_placement.pbs](jobs/submit_delivery_placement.pbs) generates two new
+arms on the same 15 validation proteins, seed 42 only, written beside the control arm already on disk so every
+comparison is paired per structure:
+
+| arm | guidance window | repair steps | guided steps |
+|---|---|---|---|
+| `torsion` (§2.12) | 140–179 | 20 | 40 |
+| `late_extend` | 140–194 | 5 | 55 |
+| `late_shift` | 165–194 | 5 | 30 |
+
+Both ran clean: 15/15 array elements, no failed arms, 75 structures per arm.
+
+**Delivery did improve, by about a third.** Pooled realised ÷ pooled applied, seed 42, per-protein means
+([delivery/](results/delivery/)):
+
+| arm | applied | realised | pooled retention | mean displacement |
+|---|---|---|---|---|
+| `torsion` | −0.002417 | −0.000099 | 4.1% | 0.281 Å |
+| `late_extend` | −0.002557 | −0.000130 | **5.1%** | 0.344 Å |
+| `late_shift` | −0.001118 | −0.000125 | **11.2%** | 0.170 Å |
+
+`late_extend` delivers 31% more of the objective at essentially the same applied dose, and does so in 11 of 15
+proteins. `late_shift` delivers 26% more from less than half the applied dose — per unit applied, late corrections
+survive about 2.7× better, exactly as §2.14's marginal-retention curve predicted. The mechanism is confirmed.
+
+**The predicted magnitude was not.** §2.14's marginal retention implied overall retention near 30% for a window moved
+into the late band; the measured value is 11.2%, and for the arm that holds dose constant, 5.1%. The reason is visible
+in the displacement column: under the relative schedule guidance scales with the sampler's own motion, and from σ ≈
+0.57 Å down to 0.02 Å there is almost none left to scale against. `late_shift` is therefore not the same guidance
+applied later but much weaker guidance applied later, with per-protein displacement collapsing to 0.015 Å (3T6P_A),
+0.066 Å (7DU6_A) and 0.070 Å (1JN3_A) against a 0.30 Å target. Its favourable retention ratio is partly a small
+denominator.
+
+**Accuracy moved the wrong way, in proportion to delivery.** Paired Cα RMSD, per-protein mean, bootstrapped over the
+15 proteins (positive = worse):
+
+| contrast | mean | 95% CI | better/unchanged/worse |
+|---|---|---|---|
+| `late_extend − control` | **+0.0526** | [+0.0045, +0.0948] | 3/1/11 |
+| `late_extend − torsion` | **+0.0215** | [+0.0112, +0.0321] | 0/6/9 |
+| `late_shift − control` | **+0.0233** | [+0.0068, +0.0387] | 2/4/9 |
+| `late_shift − torsion` | −0.0077 | [−0.0329, +0.0184] | 5/7/3 |
+
+Best-of-5 within seed 42 agrees throughout (`late_extend − control` +0.0495 [+0.0076, +0.0869]), so this is not a
+selection artefact. Three of the four intervals exclude zero, and all three that do are unfavourable. **The arm that
+delivered the most objective is the arm that damaged accuracy most, and it is significantly worse than the campaign's
+own guided arm, in 0 of 15 proteins better.**
+
+**It is not geometry damage.** The concern that a correction surviving at step 190 might be an unrepaired distortion
+rather than a better structure is not borne out: 0 peptide C–N outliers in every arm, Cα adjacent-distance deviation
+0.2859 (control) against 0.2868 (`late_extend`), radius of gyration unchanged to three figures. Cα clashes rise
+slightly, 1.55 → 2.05 per structure. Cutting `repair_steps` from 20 to 5 cost nothing measurable in geometry.
+
+**What governs the damage is displacement, not delivered objective.** Across the 45 (protein, arm) cells of the three
+guided arms, Spearman(displacement, RMSD penalty) = **+0.354, p = 0.017**. Meanwhile the delivered objective barely
+varies: −101.6, −129.7 and −125.0 × 10⁻⁶ of V2 loss for `torsion`, `late_extend` and `late_shift`, a 1.3× range,
+against a 2.3× range in the RMSD penalty that tracks the 2.0× range in displacement. `late_shift` delivers 23% more
+objective than `torsion` from 60% of the displacement and is the only guided arm not clearly worse than `torsion`.
+
+**This closes the delivery hypothesis.** §2.14 concluded that the binding constraint was delivery rather than gradient
+accuracy, and that the schedule was the next thing to test. It has now been tested. Delivery is improvable by roughly
+30% through placement alone, and improving it makes structures worse, monotonically. The campaign's realised −0.000090
+against an applied −0.0023 means perfect delivery would be ~11× more; placement buys 1.3×, and the sign of what it buys
+is wrong. Scheduling is not the lever.
+
+The cleanest statement of the Stage 6 negative is this table read as one row: `late_extend` achieves the lowest V2
+accessibility loss of any arm (0.008665, against control's 0.008824) and the worst Cα RMSD of any arm (+0.0526 Å
+against control). Optimising the objective harder, with the geometry intact and the dose verified, moves the structure
+further from the experimental one.
+
+Two cautions. This is one seed per protein in the new arms, so the per-structure pairing is five samples deep rather
+than twenty-five; the intervals that exclude zero do so comfortably, but a single seed cannot separate window placement
+from seed-specific behaviour. And both new arms also changed `repair_steps` (20 → 5) alongside the window, so the two
+factors are confounded; the geometry counters argue the repair change was inert, but it was not varied alone.
 
 ## 3. Discussion
 
@@ -825,14 +925,14 @@ The two campaigns fail for different reasons, which is what makes them informati
   well-predicted proteins and no better than shuffled on poorly predicted ones (§2.13). That split is post hoc and
   needs testing on independent proteins.
 
-Two mechanisms limit any benefit, and the data do not yet say which binds:
+Two mechanisms were candidates for the binding constraint. The delivery experiment (§2.15) settles which:
 
-- **Delivery.** Only about 4–9% of the V2 loss reduction applied during guidance survives to the final structure
-  (§2.14). In the one rollout traced step by step, the realised gain stopped growing near step 170. If that holds
-  generally, corrections are being absorbed by later denoising steps, and the schedule and window matter more than
-  gradient accuracy. The relative schedule makes this likely by design: it scales each step to the sampler's own
-  motion, which falls about 100-fold over the rollout, while the window is confined to the late steps where that motion
-  is smallest.
+- **Delivery is real but is not the constraint.** Only about 4–9% of the V2 loss reduction applied during guidance
+  survives to the final structure (§2.14), and the realised gain lags the applied gain throughout the window. Moving
+  the window into the high-retention band raises delivery by about 30% (§2.15) — and makes accuracy significantly
+  worse, with the best-delivering arm the worst-performing one. Across the three guided arms the RMSD penalty tracks
+  displacement (Spearman +0.354, p = 0.017), not delivered objective, which varies by only 1.3×. Scheduling is not
+  the lever.
 - **Direction.** V2's gradient agrees with the true accessibility gradient at cosine 0.44 (§2.9.4), and even the exact
   gradient helps only structures with baseline error ≥ 1 Å (§2.9.3). Moving the backbone 0.1 Å changes relative SASA
   error by about one within-protein standard deviation (§2.9.2), so guidance operates close to its resolution limit.
@@ -864,8 +964,10 @@ change as meaningful.
 - **Persistence measured on the loss.** §2.14 measures retention of the V2 loss, not of structural accuracy; its time
   course is shown for one rollout only.
 - **Synthetic target.** The reference is RSA computed from the experimental structure, not CpK/tetrazine labelling data.
-- **One schedule.** Both campaigns used the relative schedule with guidance in steps 140–179; other schedules and windows
-  were not evaluated at campaign scale.
+- **Three windows, one schedule.** All runs used the relative schedule. Windows 140–179, 140–194 and 165–194 were
+  tested (§2.12, §2.15); absolute and step-RMS schedules were not evaluated at campaign scale.
+- **Delivery arms are single-seed.** §2.15's `late_extend` and `late_shift` ran seed 42 only, so window placement and
+  seed-specific behaviour are not separable, and the window change is confounded with `repair_steps` 20 → 5.
 
 ## 4. Conclusion
 
@@ -878,11 +980,19 @@ selected structure or in the best of 25:
 - with the φ/ψ lever, at a verified 0.3 Å dose, where displacement cost accuracy regardless of aim and V2's direction
   was harmful on well-predicted proteins in a post-hoc split (§2.12–§2.13).
 
-The result applies to V2-guided diffusion with the relative schedule and a late guidance window. It leaves two
-questions open. The first is delivery: most of each correction does not reach the final structure (§2.14), so the
-schedule and window are the next thing to test, starting with the per-step retention averaged over all rollouts from
-existing logs. The second is direction: a forward model whose gradient tracks the true one more closely than cosine 0.44
-(§2.9.4) is Stage 5 work, but its benefit is capped by delivery.
+The result applies to V2-guided diffusion with the relative schedule and a late guidance window. One of the two
+open questions is now closed. Delivery was the leading suspect — most of each correction does not reach the final
+structure (§2.14) — but moving the window into the band where corrections survive best raises delivery by about 30%
+and makes accuracy significantly worse (§2.15). The arm with the lowest accessibility loss of any run (0.008665) has
+the worst Cα RMSD of any run (+0.053 Å against control). Optimising the objective harder, at verified dose and intact
+geometry, moves structures further from the experimental ones; what governs the damage is how far the structure moves,
+not how much objective is delivered.
+
+What remains open is direction. A forward model whose gradient tracks the true one more closely than cosine 0.44
+(§2.9.4) is Stage 5 work, and §2.15 removes the delivery ceiling that §2.14 placed on it — but it also raises the
+prior question of whether this objective, pursued accurately, points towards the native structure at all. §2.9.3's
+oracle arm says it does for structures with baseline error ≥ 1 Å and not otherwise, and §2.13 says the same split
+holds for V2. Testing that needs proteins selected for baseline error, on an independent set.
 
 Under the pre-registered rule the outcome is negative, so Test A and Test B remain reserved: the pre-registration
 evaluates them only to confirm a positive validation result. They were inspected in Stage 3 and evaluated for reranking

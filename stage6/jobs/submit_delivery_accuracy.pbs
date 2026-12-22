@@ -1,0 +1,26 @@
+#!/bin/bash
+# Score the delivery arms for accuracy and geometry against the control and torsion arms already on disk.
+# Reads structures only; generates nothing, so no GPU.
+#
+#   qsub stage6/jobs/submit_delivery_accuracy.pbs
+#
+#PBS -N stage6_deliv_acc
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+cd /home/mlee116/ureca || exit 1
+echo "=== $(date) host $(hostname) ==="
+/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python \
+    stage6/scripts/delivery_accuracy.py \
+    --runs "${RUNS:-/home/mlee116/stage6-runs/campaign_torsion}" \
+    --arms ${ARMS:-late_extend late_shift} \
+    --reference ${REFS:-control torsion} \
+    --out "${RESULTS:-stage6/results/delivery}"
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC

@@ -23,6 +23,7 @@ echo "=== $(date) host $(hostname) ==="
 "$PY" stage6/scripts/campaign_displacement.py \
     --runs "${RUNS:-/home/mlee116/stage6-runs/campaign_torsion}" \
     --calibration "${CALIB:-stage6/results/pilot_displacement/calibration.csv}" \
+    --arms ${ARMS:-control2 torsion shuffled} \
     --out "${RESULTS:-stage6/results/campaign_torsion}"
 RC=$?
 echo "=== $(date) rc=$RC ==="

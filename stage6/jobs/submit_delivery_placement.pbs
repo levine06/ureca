@@ -1,0 +1,112 @@
+#!/bin/bash
+# Stage 6 delivery experiment: is the 9% retention a placement problem, and is a rescue plausible?
+#
+# WHY THIS EXISTS. SS 2.14 found that only ~9% of the V2 loss reduction applied during guidance reaches the final
+# structure, and that marginal retention rises tenfold across the guided window -- 1.2% for corrections applied at
+# steps 140-147, 12.6% at 172-179. The variable is how many denoising steps remain to undo a correction, not the
+# step index. If that is the binding constraint, moving the SAME dose later should raise retention several-fold at
+# identical cost. If it does not, placement is not the constraint and Stage 6's negative stands as written.
+#
+# This is the cheap test that decides whether to invest in a rescue (a hard-protein dataset, 75 new MSAs) or to
+# write up the negative. It is scored on RETENTION, a mechanism quantity internal to the method, with no
+# experimental-accuracy endpoint -- so running it on validation, already spent for performance claims by the chi
+# and phi/psi campaigns, contaminates nothing.
+#
+# WHAT IS HELD FIXED. 200 rollout steps (OpenFold3's own default, unchanged), the per-protein calibrated
+# --relative-fraction from stage6/results/pilot_displacement/calibration.csv, the lever, the model, the seed and the
+# sample count. ONLY the guided window moves. Net displacement is therefore NOT matched across arms and is measured
+# rather than assumed; retention is a ratio (realised / applied) and is dose-normalised to first order, which is
+# why it is the endpoint here.
+#
+#   late_extend   guide 140-194   55 steps   repair 5    does the repair window carry corrections, or is the
+#                                                        sampler's motion there too small to guide with?
+#   late_shift    guide 165-194   30 steps   repair 5    same per-step strength, placed entirely late
+#   (existing)    guide 140-179   40 steps   repair 20   the campaign's placement, already on disk
+#
+# WHY NO NEW CONTROL. Retention is measured against a matched unguided rollout at the same seed and sample, and
+# SS 2.12 showed the sampler is bit-reproducible across processes and nodes (8.8e-14 A over 375 pairs). The control
+# arms in campaign_torsion are therefore exact. New arms are written INTO that tree so each sits beside its own
+# control; the scoring and condition-table jobs select arms by name and will not pick these up.
+#
+#   qsub stage6/jobs/submit_delivery_placement.pbs
+#
+#PBS -N stage6_delivery
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-14
+#PBS -l select=1:ncpus=8:mem=32gb
+#PBS -l walltime=12:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=${OUT:-/home/mlee116/stage6-runs/campaign_torsion}
+CACHE=/home/mlee116/stage6-runs/msa_cache
+CALIB=${CALIB:-stage6/results/pilot_displacement/calibration.csv}
+TARGET=${TARGET:-0.30}
+CAP=${CAP:-0.80}
+SEED=${SEED:-42}
+THREADS=${NCPUS:-8}
+export OMP_NUM_THREADS=$THREADS MKL_NUM_THREADS=$THREADS
+cd "$REPO" || exit 1
+mkdir -p "$OUT/logs" /home/mlee116/stage6-runs/logs
+
+IDX=${PBS_ARRAY_INDEX:-0}
+# One element per protein, shortest first, at a single seed: 15 elements rather than 75. Retention is measured per
+# rollout (5 samples per element), so one seed still gives 75 rollouts per arm.
+read -r ENTRY NRES SHA <<<"$($PY -I -c "
+import csv, hashlib
+rows=[(r['pdb_id']+'_'+r['label_chain_id'], r['sequence']) for r in csv.DictReader(open('stage1/datasets/validation.csv'))]
+rows.sort(key=lambda t: len(t[1]))
+e,s = rows[$IDX]
+print(e, len(s), hashlib.sha256(s.encode()).hexdigest())
+")"
+[ -n "$ENTRY" ] && [ -n "$SHA" ] || { echo "FATAL: could not resolve element $IDX"; exit 1; }
+
+read -r FRACTION KVAL CAPPED <<<"$($PY -I -c "
+import csv, sys
+rows={r['entry']: r for r in csv.DictReader(open('$CALIB'))}
+r = rows.get('$ENTRY')
+if r is None:
+    sys.exit('no calibration row for $ENTRY in $CALIB')
+k = float(r['k'])
+want = $TARGET / k
+print(f'{min(want, $CAP):.4f}', f'{k:.4f}', 'CAPPED' if want > $CAP else 'ok')
+")"
+[ -n "$FRACTION" ] && [ -n "$KVAL" ] || { echo "FATAL: no calibrated strength for $ENTRY in $CALIB"; exit 1; }
+
+MSA="$CACHE/$SHA.npz"
+[ -f "$MSA" ] || { echo "FATAL: no cached MSA for $ENTRY at $MSA"; exit 1; }
+
+# The reference the analysis pairs against must already exist, or the element produces numbers nothing can read.
+[ -d "$OUT/$ENTRY/seed_$SEED/control" ] || { echo "FATAL: no control arm at $OUT/$ENTRY/seed_$SEED/control"; exit 1; }
+
+echo "=== $(date) host $(hostname) element $IDX  $ENTRY seed $SEED ($NRES res) ==="
+echo "    k=$KVAL  target=${TARGET} A  fraction=$FRACTION  ($CAPPED)"
+
+FAILED=0
+run_arm () {
+    local label=$1; shift
+    local dir="$OUT/$ENTRY/seed_$SEED/$label"
+    [ -f "$dir/.done" ] && { echo "  skip $label (already done)"; return; }
+    rm -rf "$dir"
+    local t0=$SECONDS
+    $PY stage6/scripts/guide_diffusion.py --entry "$ENTRY" --seeds "$SEED" --num-diffusion-samples 5 \
+        --threads "$THREADS" --msa-glob "$MSA" --out "$dir" "$@" \
+        > "$OUT/logs/${ENTRY}_seed${SEED}_${label}.log" 2>&1
+    local rc=$?
+    local n=$(find "$dir" -name '*_model.cif' 2>/dev/null | wc -l)
+    if [ $rc -eq 0 ] && [ "$n" -gt 0 ]; then touch "$dir/.done"; else FAILED=$((FAILED + 1)); fi
+    printf "  %-12s rc=%s  %ss  %s structures%s\n" "$label" "$rc" "$((SECONDS-t0))" "$n" \
+        "$([ "$n" -eq 0 ] && echo '   <-- FAILED (no output)')"
+}
+
+BASE=(--model v2 --lever torsion --schedule relative --relative-fraction "$FRACTION")
+
+run_arm late_extend "${BASE[@]}" --guide-fraction 0.300 --repair-steps 5
+run_arm late_shift  "${BASE[@]}" --guide-fraction 0.175 --repair-steps 5
+
+echo "=== $(date) $ENTRY seed $SEED done, $FAILED arm(s) failed ==="
+exit $FAILED
