@@ -1,0 +1,32 @@
+#!/bin/bash
+# Timing run for the iterated-descent probe: two proteins at the extremes of the length range, few iterations,
+# all four levers, so the real array can be sized from measurement rather than from my arithmetic.
+#
+#   qsub stage6/jobs/submit_iterated_timing.pbs
+#
+#PBS -N s6_iter_time
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-1
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=06:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+cd "$REPO" || exit 1
+export OMP_NUM_THREADS=${NCPUS:-4} MKL_NUM_THREADS=${NCPUS:-4}
+IDX=${PBS_ARRAY_INDEX:-0}
+# 4QY7_A is the shortest spare (93 res), 7QB8_A is near the median (230 res). The per-atom Cartesian lever costs
+# 6 x n_atoms SASA evaluations per iteration, so these two bracket what the full array would cost.
+ENTRY=$( [ "$IDX" = "0" ] && echo 4QY7_A || echo 7QB8_A )
+
+echo "=== $(date) host $(hostname) $ENTRY ==="
+$PY stage6/scripts/iterated_descent.py --entries "$ENTRY" --candidates 1 --iters 3 \
+    --levers torsion cartesian_residue cartesian_atom random \
+    --out /home/mlee116/stage6-runs/oracle/timing
+RC=$?
+echo "=== $(date) $ENTRY rc=$RC ==="
+exit $RC

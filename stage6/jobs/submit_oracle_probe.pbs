@@ -1,0 +1,61 @@
+#!/bin/bash
+# Stage 6 oracle-ceiling experiment, step 4: the gradient probe on the 75 spare proteins.
+#
+# Endpoints are fixed in stage6/ORACLE_PREREGISTRATION.md and the pLDDT split in stage6/datasets/oracle_subgroups.csv,
+# both committed before this job may produce any output. Do not run this before that commit exists.
+#
+# One array element per protein, indexed into spares.csv so the ordering is the file's, not the filesystem's.
+# Cost is dominated by the finite-difference gradient: 2 x n_torsions ~ 4 x n_res full SASA evaluations per candidate,
+# so it grows roughly as n_res^2. The 15-protein probe ran to 235 residues in 6 h; these reach 376, hence 24 h.
+#
+#   qsub stage6/jobs/submit_oracle_probe.pbs
+#
+#PBS -N s6_oracle_probe
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -J 0-74
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+CSV=$REPO/stage6/datasets/spares.csv
+TRUTH=$REPO/stage3/truth_accessibility/results_spares
+POOLS=/home/mlee116/stage6-runs/oracle/pools
+OUT=$REPO/stage6/results/oracle_probe
+
+cd "$REPO" || exit 1
+mkdir -p "$OUT" /home/mlee116/stage6-runs/logs
+export OMP_NUM_THREADS=${NCPUS:-4} MKL_NUM_THREADS=${NCPUS:-4}
+IDX=${PBS_ARRAY_INDEX:-0}
+
+ENTRY=$($PY -I -c "
+import csv, sys
+rows=[r['pdb_id']+'_'+r['label_chain_id'] for r in csv.DictReader(open('$CSV'))]
+if $IDX >= len(rows): sys.exit('index past end')
+print(rows[$IDX])
+")
+# An empty ENTRY would make --entries consume the next flag and silently probe the wrong thing.
+[ -n "$ENTRY" ] || { echo "FATAL: no protein at array index $IDX in $CSV"; exit 1; }
+[ -f "$TRUTH/$ENTRY.npz" ] || { echo "FATAL: no truth file $TRUTH/$ENTRY.npz"; exit 1; }
+N=$(find "$POOLS/control/predictions/$ENTRY" -name '*_model.cif' 2>/dev/null | wc -l)
+[ "$N" -ge 3 ] || { echo "FATAL: $ENTRY has $N control structures, need at least 3"; exit 1; }
+
+if [ -s "$OUT/probe_$ENTRY.csv" ]; then
+    echo "already have $OUT/probe_$ENTRY.csv; nothing to do"
+    exit 0
+fi
+
+echo "=== $(date) host $(hostname) element $IDX  $ENTRY ==="
+T0=$SECONDS
+$PY stage6/scripts/gradient_probe.py \
+    --entries "$ENTRY" --candidates 3 \
+    --csv "$CSV" --truth-dir "$TRUTH" --pools "$POOLS" --arm control \
+    --out "$OUT"
+RC=$?
+echo "=== $(date) $ENTRY rc=$RC, $(( SECONDS - T0 ))s ==="
+[ "$RC" -ne 0 ] || [ -s "$OUT/probe_$ENTRY.csv" ] || { echo "FATAL: $ENTRY produced no probe output"; exit 1; }
+exit $RC

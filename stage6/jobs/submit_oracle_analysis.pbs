@@ -1,0 +1,22 @@
+#!/bin/bash
+# Stage 6 oracle-ceiling experiment, step 5: the pre-registered analysis.
+#
+#   qsub stage6/jobs/submit_oracle_analysis.pbs
+#
+#PBS -N s6_oracle_an
+#PBS -P as_sbs_richard.she
+#PBS -q qintel_wfly
+#PBS -l select=1:ncpus=2:mem=8gb
+#PBS -l walltime=01:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+REPO=/home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+cd "$REPO" || exit 1
+echo "=== $(date) host $(hostname) ==="
+$PY stage6/scripts/oracle_analysis.py
+RC=$?
+echo "=== $(date) rc=$RC ==="
+exit $RC
