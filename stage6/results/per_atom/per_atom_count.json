@@ -1,0 +1,21 @@
+{
+  "n_proteins": 75,
+  "n_atoms": 131524,
+  "atoms_per_residue": 7.8345386048218915,
+  "probe": 1.4,
+  "constraints_per_residue_0.0": 4.525853261995485,
+  "frac_nonzero_0.0": 0.5705270520969556,
+  "constraints_per_residue_0.5": 3.9543405799746156,
+  "frac_nonzero_0.5": 0.49629725373315897,
+  "constraints_per_residue_1.0": 3.622572870536646,
+  "frac_nonzero_1.0": 0.4534077430735075,
+  "constraints_per_residue_5.0": 2.3666321612107164,
+  "frac_nonzero_5.0": 0.29383990754539097,
+  "ratios": {
+    "torsion (phi/psi+chi)": 0.9885851449936539,
+    "v2 (CA+SC centroid)": 0.6590567633291026,
+    "cartesian atom": 0.16824392515558623
+  },
+  "bb_frac_nonzero": 0.3610727901146663,
+  "sc_frac_nonzero": 0.6384863751930246
+}

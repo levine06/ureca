@@ -7,8 +7,14 @@ already exist, so a negative costs hours rather than GPU-days.
 
 The test is deliberately easier than guidance. Guidance must improve a partially-denoised structure at every step of a
 trajectory while the network pulls in its own direction. Here the structure is final, nothing competes with the step,
-and the gradient is exact. If the objective cannot improve a finished candidate under those conditions, no schedule,
-dose or window can make it work inside the sampler.
+and the gradient is exact.
+
+CORRECTION (2026-12-25). This docstring previously concluded that if the objective cannot improve a finished candidate
+under those conditions, "no schedule, dose or window can make it work inside the sampler". That does not follow. The
+probe takes ONE step; the campaign applied displacement over 40 guided sampler steps, recomputing the gradient each
+time. A single step is an upper bound on single-step guidance only, not on repeated small steps that re-aim after each
+move. See iterated_descent.py, which tests that case directly. What this probe does bound is the forward model: a null
+here cannot be blamed on V2, because there is no forward model in the oracle arm at all.
 
 ORACLE arm. The objective is the mean squared error between the candidate's real SASA and the reference accessibility
 computed from the experimental structure -- the same a_ref the project uses throughout, with no forward model in the

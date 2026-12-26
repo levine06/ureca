@@ -224,4 +224,29 @@ This is the design's main advantage over the alternative of another V2 campaign 
 
 ## 9. Deviations
 
-*(None yet. Any change after the first probe output exists is recorded here, dated, with the reason.)*
+**2026-12-25 — analysis script written after the data landed.** The 75-element probe array finished
+sooner than projected, so `oracle_analysis.py` was written after the probe output existed on disk rather
+than before. It was written from Sections 5 and 6 of this document and the known column schema of
+`gradient_probe.py`, without inspecting any value in the output; the endpoints, subgroup split, step
+sizes, bootstrap seed and decision rule it implements are those registered above and were not altered.
+This is nonetheless a weaker guarantee than a script frozen before the run, and it is recorded as such.
+
+**2026-12-25 — S3 under-implemented, then corrected.** The first version of `oracle_analysis.py`
+bootstrapped only `oracle − random` (P2) at each of the six steps. Section 5 defines S3 as *"P1 and P2
+repeated at all six steps"*, so the P1 half was missing. The script was corrected to bootstrap both and
+the analysis rerun (PBS jobs 4226591, then 4226594). The correction materially changed the conclusion:
+P1 passes at 0.05 Å and 0.10 Å, which the first run could not have shown. No endpoint definition was
+changed — the fix brought the implementation into line with the registration.
+
+**2026-12-25 — S1's independence is weaker than registered.** Section 5 describes S1 as the first
+independent test of §2.13's headroom claim. With the split frozen, Spearman(mean pLDDT, baseline RMSD) on
+these 75 proteins is −0.724, so the pLDDT split is close to a split on baseline error itself and S1 is not
+independent of the quantity it tests. This is a property of the dataset, not a change to the design; it is
+recorded because the registered description of S1 overstates its independence.
+
+**2026-12-25 — the registered primary step was a poor choice, and the registration is honoured anyway.**
+P1 and P2 were registered at 0.50 Å. The step response (S3) shows the sign of P1 flips between 0.25 and
+0.50 Å, so the primary endpoint sits past the useful dose window. The pre-registered P1/P2 results are
+reported as the primary outcome regardless, with S3 reported alongside as the registered secondary that
+locates the window. The −0.0075 Å figure quoted in RESULTS.md §2.16 comes from S3, a secondary endpoint,
+and is labelled as such.

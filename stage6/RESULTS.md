@@ -733,6 +733,14 @@ before the comparison, such as MSA depth, predicted disorder, or OpenFold3's own
 no experimental structure. And the subgroup analysis above is post-hoc, twelve tests, two of which exclude zero. It
 is the weakest evidence in Stage 6 and is recorded as a direction to test, not as a result.
 
+> **Superseded by [§2.16](#216-the-oracle-ceiling-what-a-perfect-forward-model-buys).** That direction was
+> tested, on 75 proteins split by pLDDT exactly as recommended two paragraphs above, with the endpoints
+> pre-registered. The headroom hypothesis does not survive: the low- and high-pLDDT groups respond to a
+> perfect oracle gradient almost identically (S1 = −0.0052 Å, 95% CI [−0.0499, +0.0389]), and the n=5
+> subgroup effect tabulated here was noise. The power calculation below is also moot — it sizes the
+> dataset needed to detect the ~0.03 Å benefit §2.9's probe predicted, and §2.16 finds the true ceiling
+> is −0.0075 Å, so no feasible dataset would reach it.
+
 ### 2.14 Does a guidance correction survive the next denoising step?
 
 §2.9's single-step probe predicted that a V2-driven push should beat a random one by about −0.031 Å of Cα
@@ -892,6 +900,95 @@ Two cautions. This is one seed per protein in the new arms, so the per-structure
 than twenty-five; the intervals that exclude zero do so comfortably, but a single seed cannot separate window placement
 from seed-specific behaviour. And both new arms also changed `repair_steps` (20 → 5) alongside the window, so the two
 factors are confounded; the geometry counters argue the repair change was inert, but it was not varied alone.
+
+### 2.16 The oracle ceiling: what a perfect forward model buys
+
+Every negative up to §2.15 is compatible with one benign explanation: V2 is simply not a good enough
+accessibility predictor, and a better forward model would rescue the approach. This section removes that
+explanation. It replaces V2's learned gradient with the gradient of the real Shrake–Rupley accessibility
+that Stage 1 computes from the experimental structure — the quantity the whole programme is trying to
+exploit, with no model error at all — and measures what it buys.
+
+The experiment was **pre-registered before the data were looked at**
+([ORACLE_PREREGISTRATION.md](ORACLE_PREREGISTRATION.md)): endpoints, subgroup split, step sizes, bootstrap
+seed and the decision rule were all fixed in advance, in direct response to §2.13's two design cautions.
+The split is on OpenFold3's own mean pLDDT, which is known before any comparison and requires no
+experimental structure — exactly the selector §2.13 recommended — frozen by
+[oracle_subgroups.py](scripts/oracle_subgroups.py) from control rollouts alone, with no probe output in
+scope. 75 proteins, one per cluster, none in any Stage 1 split; 3 candidates each; 225 candidates.
+
+**The headroom guard passes.** 38 of 75 proteins have baseline Cα RMSD ≥ 1.0 Å against the 15 required.
+§2.13's objection — that only 5 of 15 proteins had room to improve — does not apply to this set.
+
+| subgroup | n | mean pLDDT | median rmsd0 | IQR | ≥ 1.0 Å |
+|---|---|---|---|---|---|
+| low pLDDT | 37 | 85.35 | 1.604 Å | 1.183–3.438 | 31/37 |
+| high pLDDT | 38 | 92.83 | 0.682 Å | 0.418–0.918 | 7/38 |
+
+**Pre-registered endpoints, at the registered 0.50 Å step:**
+
+| | quantity | mean | 95% CI | result |
+|---|---|---|---|---|
+| **P1** | oracle `d_rmsd`, low pLDDT | **+0.0213** | [−0.0035, +0.0453] | **fail** (12/37 better) |
+| **P2** | oracle − random, low pLDDT | **−0.0494** | [−0.0861, −0.0150] | **pass** (24/37 better) |
+| **S1** | (oracle − random), low minus high | −0.0052 | [−0.0499, +0.0389] | fail |
+| **S2** | oracle `d_rmsd`, high pLDDT | +0.0267 | [+0.0128, +0.0397] | pass (predicted positive) |
+
+**S3, the step response on the low-pLDDT group**, is where the registered 0.50 Å choice turns out to have
+been the wrong one:
+
+| step (Å) | P1: oracle `d_rmsd` | 95% CI | P2: oracle − random | 95% CI |
+|---|---|---|---|---|
+| 0.05 | **−0.0045** | [−0.0068, −0.0022] | −0.0048 | [−0.0086, −0.0013] |
+| 0.10 | **−0.0075** | [−0.0122, −0.0029] | −0.0098 | [−0.0174, −0.0028] |
+| 0.25 | −0.0076 | [−0.0195, +0.0039] | −0.0249 | [−0.0438, −0.0079] |
+| 0.50 | +0.0213 | [−0.0035, +0.0451] | −0.0494 | [−0.0863, −0.0158] |
+| 1.00 | +0.1711 | [+0.1128, +0.2257] | −0.0882 | [−0.1515, −0.0271] |
+| 2.00 | +0.6916 | [+0.5465, +0.8240] | −0.1359 | [−0.2352, −0.0396] |
+
+The probe is not broken: at 0.25 Å the oracle arm reduced *its own objective* on 222 of 225 candidates
+(−3.60 × 10⁻⁴ of accessibility MSE) while random increased it (+9.95 × 10⁻⁵). The gradient is computed
+correctly and the move follows it. The structures still get no closer to truth beyond the smallest doses.
+
+**The reading.** P2 passes at every step and P1 passes only at 0.05 and 0.10 Å. The direction carries real
+information — moving along the oracle gradient beats moving at random by a margin that excludes zero
+everywhere — and that information converts into accuracy only in a dose window so narrow that the benefit
+at its best is **−0.0075 Å, or 0.47% of the 1.604 Å median baseline error of the subgroup it was measured
+on**. Beyond ~0.25 Å the displacement cost overwhelms the directional gain and the sign flips. The
+pre-registered verdict stands as written: *the information exists; the lever cannot exploit it.*
+
+**This corrects three earlier claims.**
+
+1. **§2.13's headroom hypothesis is refuted.** S1 is −0.0052 Å [−0.0499, +0.0389]: low- and high-pLDDT
+   proteins respond to the oracle gradient almost identically at every step (0.50 Å: −0.0494 vs −0.0442;
+   0.10 Å: −0.0098 vs −0.0100). The subgroup effect §2.13 recorded on n=5 was noise, and it is now tested
+   on 37 against 38 with the selector §2.13 itself proposed. Note the caveat that pLDDT and baseline error
+   are strongly coupled here — Spearman(pLDDT, rmsd0) = −0.724 — so S1 is not the fully independent test of
+   headroom it was registered as; it splits on a proxy that is highly correlated with the thing of interest.
+
+2. **The −0.0952 Å oracle ceiling reported in §2.9 does not replicate.** At the same step size on 37
+   low-pLDDT proteins it is +0.0213 Å, a sign flip. The honest ceiling is −0.0075 Å at 0.10 Å, **13× smaller
+   than the figure §2.9 quoted** and small enough that no downstream stage can be built on it.
+
+3. **S4 reverses in V2's favour.** cosine(V2 gradient, oracle gradient) = **+0.4865 [+0.4232, +0.5476]**,
+   positive on 70 of 75 proteins, against a chance level of 0 ± 0.047 at ~460 torsions. The
+   pre-registration predicted this would fall *below* the in-distribution +0.4405; it came in above, on 66
+   of 75 proteins post-dating the training cutoff. V2 generalises out of distribution at least as well as
+   in. **V2 was never the bottleneck**, which is the same conclusion P1 reaches from the other direction.
+
+**What this closes.** §2.14 pointed at delivery, and §2.15 closed delivery. This section closes forward-model
+quality, the last remaining benign explanation. A perfect, noise-free, experimentally-derived accessibility
+signal, delivered at its optimal dose to the proteins with the most room to improve, with no sampler prior
+competing and nothing to attenuate it, buys half a percent of the baseline error. The φ/ψ lever cannot convert
+accessibility information into backbone accuracy at a useful rate, and the limit is the lever, not the signal.
+
+**What this does not close.** The probe takes a *single* step from a finished structure. It is an upper bound
+only on single-step guidance, not on repeated small steps that recompute the gradient — the regime the campaign
+itself ran in, over 40 guided sampler steps. The docstring of
+[gradient_probe.py](scripts/gradient_probe.py) overstates this, claiming no schedule or dose can work inside
+the sampler; that does not follow from one step and the claim is withdrawn here.
+[iterated_descent.py](scripts/iterated_descent.py) tests the iterated case directly, including the Cartesian
+∇_X formulation the research plan specifies and which no experiment in Stage 6 has used.
 
 ## 3. Discussion
 

@@ -1,0 +1,37 @@
+#!/bin/bash
+#PBS -N s6_iterated
+#PBS -P as_sbs_richard.she
+#PBS -J 0-74
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+# Iterated descent in the plan's formulation. Pre-registered in stage6/ITERATED_PREREGISTRATION.md.
+set -u
+cd /home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+CSV=stage6/datasets/spares.csv
+TRUTH=stage3/truth_accessibility/results_spares
+POOLS=/home/mlee116/stage6-runs/oracle/pools
+OUT=/home/mlee116/stage6-runs/oracle/iterated
+IDX=${PBS_ARRAY_INDEX}
+
+ENTRY=$($PY -I -c "
+import csv, sys
+rows=[r['pdb_id']+'_'+r['label_chain_id'] for r in csv.DictReader(open('$CSV'))]
+if $IDX >= len(rows): sys.exit('index past end')
+print(rows[$IDX])
+")
+[ -n "$ENTRY" ] || { echo "FATAL: no protein at array index $IDX in $CSV"; exit 1; }
+[ -f "$TRUTH/$ENTRY.npz" ] || { echo "FATAL: no truth file for $ENTRY"; exit 1; }
+N=$(find "$POOLS/control/predictions/$ENTRY" -name '*_model.cif' 2>/dev/null | wc -l)
+[ "$N" -ge 3 ] || { echo "FATAL: $ENTRY has $N control structures, need >=3"; exit 1; }
+if [ -f "$OUT/iter_$ENTRY.csv" ]; then echo "already done: $ENTRY"; exit 0; fi
+
+echo "=== $(date) host $(hostname) $ENTRY ==="
+$PY stage6/scripts/iterated_descent.py \
+    --entries "$ENTRY" --candidates 3 --iters 25 --step 0.05 \
+    --levers v2_atom v2_torsion random \
+    --csv "$CSV" --truth-dir "$TRUTH" --pools "$POOLS" --arm control \
+    --out "$OUT"
+echo "=== $(date) $ENTRY rc=$? ==="

@@ -1,0 +1,174 @@
+{
+  "n_proteins": 75,
+  "n_rows": 17550,
+  "iter_end": 25,
+  "all": {
+    "endpoints": [
+      {
+        "endpoint": "P1 d_rmsd(v2_atom) - d_rmsd(random), low pLDDT",
+        "mean": 0.18503257780983348,
+        "lo": 0.1388633904561005,
+        "hi": 0.23231715709486853,
+        "n": 37,
+        "passes": false,
+        "note": "confounded by cumulative displacement; see Deviations"
+      },
+      {
+        "endpoint": "P2 d_rmsd(v2_atom), low pLDDT",
+        "mean": 0.2063135002467017,
+        "lo": 0.15793231856684617,
+        "hi": 0.2554416014452764,
+        "n": 37,
+        "passes": false,
+        "note": ""
+      },
+      {
+        "endpoint": "P3 d_rmsd(v2_atom) - d_rmsd(v2_torsion), low pLDDT",
+        "mean": 0.15965026401820032,
+        "lo": 0.11235491801330445,
+        "hi": 0.20559764754732038,
+        "n": 37,
+        "passes": false,
+        "note": "the lever test: same objective, same step, only parameterisation differs"
+      },
+      {
+        "endpoint": "S4 d_rmsd(v2_atom), high pLDDT",
+        "mean": 0.36530504414592635,
+        "lo": 0.323129669516891,
+        "hi": 0.4033581563856656,
+        "n": 38,
+        "passes": null,
+        "note": "predicted positive"
+      }
+    ],
+    "better_counts": {
+      "v2_atom": 5,
+      "v2_torsion": 11,
+      "random": 2
+    },
+    "n_low": 37,
+    "n_high": 38
+  },
+  "no_pilots": {
+    "endpoints": [
+      {
+        "endpoint": "P1 d_rmsd(v2_atom) - d_rmsd(random), low pLDDT",
+        "mean": 0.18319619309974636,
+        "lo": 0.1364097984281099,
+        "hi": 0.22991242389925318,
+        "n": 36,
+        "passes": false,
+        "note": "confounded by cumulative displacement; see Deviations"
+      },
+      {
+        "endpoint": "P2 d_rmsd(v2_atom), low pLDDT",
+        "mean": 0.20451685383684962,
+        "lo": 0.15518572283018212,
+        "hi": 0.25479636929597865,
+        "n": 36,
+        "passes": false,
+        "note": ""
+      },
+      {
+        "endpoint": "P3 d_rmsd(v2_atom) - d_rmsd(v2_torsion), low pLDDT",
+        "mean": 0.15769449754883355,
+        "lo": 0.10998561367612665,
+        "hi": 0.20487416223487584,
+        "n": 36,
+        "passes": false,
+        "note": "the lever test: same objective, same step, only parameterisation differs"
+      },
+      {
+        "endpoint": "S4 d_rmsd(v2_atom), high pLDDT",
+        "mean": 0.36727257022086046,
+        "lo": 0.3252594383488385,
+        "hi": 0.4070280258425909,
+        "n": 37,
+        "passes": null,
+        "note": "predicted positive"
+      }
+    ],
+    "better_counts": {
+      "v2_atom": 5,
+      "v2_torsion": 11,
+      "random": 2
+    },
+    "n_low": 36,
+    "n_high": 37
+  },
+  "S2_real_sasa": {
+    "v2_atom": {
+      "mean": -0.0030275522377220115,
+      "lo": -0.004102652385662954,
+      "hi": -0.0020776635211928267,
+      "n": 75
+    },
+    "v2_torsion": {
+      "mean": -0.000995119565337029,
+      "lo": -0.0012530896250644626,
+      "hi": -0.000761938400423202,
+      "n": 75
+    },
+    "random": {
+      "mean": 0.00020930699916021282,
+      "lo": 0.00018224944982126687,
+      "hi": 0.00023787007667796533,
+      "n": 75
+    }
+  },
+  "S2_surrogate": {
+    "v2_atom": {
+      "mean": -0.008717446925557143,
+      "lo": -0.010143284147059842,
+      "hi": -0.007552946500699496,
+      "n": 75
+    },
+    "v2_torsion": {
+      "mean": -0.00184190061684884,
+      "lo": -0.0021414709296388966,
+      "hi": -0.0015799293545531348,
+      "n": 75
+    },
+    "random": {
+      "mean": 7.805394237547685e-05,
+      "lo": 5.669071126430396e-05,
+      "hi": 9.96085659901156e-05,
+      "n": 75
+    }
+  },
+  "S2_passes": true,
+  "S1_trajectory": {
+    "best_iteration": 2,
+    "best_value": -0.004624212753979417,
+    "final_value": 0.2063135002467017,
+    "shape": "turns"
+  },
+  "S3_geometry": {
+    "random": {
+      "n_peptide_outliers": 141.3777777778,
+      "n_ca_bond_outliers": 143.64,
+      "n_ca_clashes": 2.1244444444,
+      "cum_disp": 0.2506605149
+    },
+    "v2_atom": {
+      "n_peptide_outliers": 0.0,
+      "n_ca_bond_outliers": 192.5733333333,
+      "n_ca_clashes": 15.4577777778,
+      "cum_disp": 0.9124998427
+    },
+    "v2_torsion": {
+      "n_peptide_outliers": 0.0,
+      "n_ca_bond_outliers": 0.7422222222,
+      "n_ca_clashes": 3.6533333333,
+      "cum_disp": 0.7868020018
+    }
+  },
+  "S5_early_stop": {
+    "mean": 0.20506001897979892,
+    "lo": 0.15602997641701444,
+    "hi": 0.255748583727777,
+    "n": 37,
+    "mean_iteration": 24.675555555555555
+  },
+  "verdict": "P1 FAILS: iteration does not rescue the approach. With 2.15 and 2.16 this closes the mechanism; accessibility-guided diffusion does not work in this design."
+}

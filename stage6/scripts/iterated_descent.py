@@ -15,7 +15,16 @@ restriction of the plan's formulation to a 460-dimensional subspace of a ~5000-d
 episode is the standing reminder that the parameterisation can be the thing that fails.
 
 LEVERS
-  cartesian_atom     grad_X over every atom: the plan's formulation, unrestricted. 6 x n_atoms SASA evaluations.
+  v2_atom            grad_X of the v2 loss over every atom, by autograd. THIS IS THE PLAN'S FORMULATION as written:
+                     the plan specifies a differentiable surrogate for accessibility (a smooth neighbour density, or
+                     "a small differentiable network to approximate conventional SASA" -- v1 and v2), and guidance as
+                     dX = -lambda * grad_X L_access over coordinates. One backward pass per iteration; no finite
+                     differences, no GPU. Stage 6 never ran this: both campaigns used phi/psi instead.
+  v2_torsion         the SAME v2 loss, but its gradient projected onto backbone phi/psi -- the lever both Stage 6
+                     campaigns used. Paired with v2_atom this isolates the lever from the objective: same loss, same
+                     step size, same iteration count, only the parameterisation differs.
+  cartesian_atom     grad_X of REAL SASA over every atom, by finite differences. Not the plan's formulation -- it is
+                     the oracle equivalent, and costs 6 x n_atoms SASA evaluations.
   cartesian_residue  grad_X restricted to rigid per-residue translation. 6 x n_res evaluations. Keeps intra-residue
                      geometry exact; only peptide bonds between residues can stretch.
   torsion            phi/psi, as Stage 6 and gradient_probe.py. 2 x n_torsions evaluations.
@@ -27,7 +36,10 @@ here is a finite difference at a deliberately finite offset, not a derivative. G
 iteration because, unlike inside the sampler, nothing here repairs it: the plan relies on the OpenFold3 prior for
 that, and a Cartesian arm with no prior will damage bonds. That damage is a result, not a nuisance.
 
-    python stage6/scripts/iterated_descent.py --entries 4QY7_A --levers torsion cartesian_residue random --out <dir>
+Every row records BOTH objectives -- `loss` (real SASA) and `loss_v2` (the surrogate) -- whichever lever is driving.
+A lever that drives its own objective down while the other stays flat is optimising the surrogate, not accessibility.
+
+    python stage6/scripts/iterated_descent.py --entries 4QY7_A --levers v2_atom random --out <dir>
 """
 from __future__ import annotations
 
@@ -53,11 +65,81 @@ from gradient_probe import loss_of                                     # noqa: E
 from compare_runs import kabsch_rmsd                                   # noqa: E402
 from guide_diffusion import geometry                                   # noqa: E402
 from backbone_sensitivity import apply_torsions, torsion_masks         # noqa: E402
+from torsion_lever import atom_depth                                   # noqa: E402
+from accessibility_v2 import AccessibilityV2, residue_types            # noqa: E402
 
 CIF_CACHE = Path("/home/mlee116/accessibility-run/accessfold/cif_cache")
 FD_DEG = 0.5      # torsion finite-difference half-step, degrees (as gradient_probe.py)
 FD_ANG = 0.05     # Cartesian finite-difference half-step, angstrom
-LEVERS = ("cartesian_atom", "cartesian_residue", "torsion", "random")
+LEVERS = ("v2_atom", "v2_torsion", "cartesian_atom", "cartesian_residue", "torsion", "random")
+V2_PARAMS = ROOT / "stage5" / "results" / "accessibility_v2.pt"
+
+
+class V2Grad:
+    """grad_X of the v2 accessibility loss: THE PLAN'S FORMULATION, by autograd in one backward pass.
+
+    The plan writes guidance as  dX = dX_OpenFold3 - lambda * grad_X L_access  and specifies for L_access either a
+    smooth neighbour-density surrogate or "a small differentiable network to approximate conventional SASA" -- which
+    is what v1 and v2 respectively are. So v2 IS the plan's forward model, and its gradient with respect to atomic
+    coordinates is the plan's gradient. Nothing here is finite-differenced: v2 is differentiable by construction, so
+    one backward pass gives the exact derivative of the model (not of real SASA, which is a different quantity and is
+    what the `cartesian_*` levers approximate instead).
+
+    Cost is one cdist backward over n_res x n_res, which is why this lever is thousands of times cheaper than
+    finite-differencing real SASA at 6 x n_atoms evaluations, and why it needs no GPU.
+    """
+
+    def __init__(self, st, ref, mask, sequence, params=V2_PARAMS):
+        names, ridx = np.asarray(st.atom_names), np.asarray(st.residue_index).astype(int)
+        n_res, n_atom = len(ref), len(names)
+
+        ca_row = np.full(n_res, -1, dtype=int)
+        for j, nm in enumerate(names):
+            if nm == "CA" and 0 <= ridx[j] < n_res:
+                ca_row[ridx[j]] = j
+        self.cmask = torch.tensor(ca_row >= 0)
+        self.ca_row = torch.tensor(np.where(ca_row >= 0, ca_row, 0))
+
+        # Side-chain centroid as a LINEAR map on the atom array, so autograd reaches side-chain atoms too.
+        # Identical construction to guide_diffusion.Guide: a residue with no side chain falls back to its C-alpha.
+        w = torch.zeros(n_res, n_atom, dtype=torch.float64)
+        for j, nm in enumerate(names):
+            if 0 <= ridx[j] < n_res and atom_depth(nm) > 0:
+                w[ridx[j], j] = 1.0
+        missing = (w.sum(-1) == 0).nonzero().flatten()
+        for i in missing.tolist():
+            if ca_row[i] >= 0:
+                w[i, ca_row[i]] = 1.0
+        self.sc_w = w / w.sum(-1, keepdim=True).clamp_min(1.0)
+
+        self.aa = residue_types(sequence)[:n_res] if len(sequence) >= n_res else residue_types(sequence)
+        if len(self.aa) < n_res:                      # pad with GLY, as residue_types does for unknowns
+            self.aa = torch.cat([self.aa, torch.zeros(n_res - len(self.aa), dtype=torch.long)])
+        self.ref = torch.tensor(np.nan_to_num(np.asarray(ref, dtype=float)))
+        self.lmask = torch.tensor(np.asarray(mask, dtype=bool))
+
+        self.v2 = AccessibilityV2().double()
+        self.v2.load_state_dict({k: v.double() for k, v in torch.load(params).items()})
+        for q in self.v2.parameters():
+            q.requires_grad_(False)
+
+    def _loss(self, x):
+        ca = x[self.ca_row]
+        sc = self.sc_w @ x
+        est = self.v2(ca[self.cmask], sc[self.cmask], self.aa[self.cmask])
+        out = torch.zeros(len(self.ref), dtype=est.dtype).masked_scatter(self.cmask, est)
+        m = self.lmask & self.cmask
+        return ((out[m] - self.ref[m]) ** 2).mean()
+
+    def loss(self, coords):
+        with torch.no_grad():
+            return float(self._loss(torch.tensor(np.asarray(coords, dtype=float))))
+
+    def grad(self, coords):
+        z = torch.tensor(np.asarray(coords, dtype=float), requires_grad=True)
+        loss = self._loss(z)
+        (g,) = torch.autograd.grad(loss, z)
+        return float(loss.detach()), g.detach().numpy()
 
 
 def residue_groups(st):
@@ -91,6 +173,30 @@ def fd_torsion(st, coords, torsions, probe, ref, mask):
         lp = loss_of(st, apply_torsions(coords, torsions, s), probe, ref, mask)
         s[k] = -d
         lm = loss_of(st, apply_torsions(coords, torsions, s), probe, ref, mask)
+        if np.isfinite(lp) and np.isfinite(lm):
+            g[k] = (lp - lm) / (2.0 * d)
+    return g
+
+
+def fd_torsion_v2(v2g, coords, torsions):
+    """dL_v2/dtheta for every phi/psi, by central differences on the v2 loss.
+
+    This exists to separate the LEVER from the OBJECTIVE. `v2_atom` and `v2_torsion` descend the identical loss; the
+    only difference is whether the gradient is applied freely in Cartesian space (the plan's formulation) or projected
+    onto backbone torsions (what both Stage 6 campaigns did). Any gap between them is attributable to the lever alone.
+
+    Finite differences rather than the analytic projection because v2 is cheap: 2 x n_torsions forward passes is still
+    milliseconds, and it reuses the same apply_torsions path the torsion lever itself uses, so the two cannot disagree
+    about what a torsion move is.
+    """
+    g = np.zeros(len(torsions))
+    d = np.radians(FD_DEG)
+    for k in range(len(torsions)):
+        s = np.zeros(len(torsions))
+        s[k] = d
+        lp = v2g.loss(apply_torsions(coords, torsions, s))
+        s[k] = -d
+        lm = v2g.loss(apply_torsions(coords, torsions, s))
         if np.isfinite(lp) and np.isfinite(lm):
             g[k] = (lp - lm) / (2.0 * d)
     return g
@@ -162,6 +268,8 @@ def main():
     ap.add_argument("--iters", type=int, default=25)
     ap.add_argument("--step", type=float, default=0.05, help="C-alpha RMSD moved per iteration, angstrom")
     ap.add_argument("--probe", type=float, default=1.4)
+    ap.add_argument("--v2-params", type=Path, default=V2_PARAMS,
+                    help="v2 weights; the committed Stage 5 fit by default")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
@@ -213,11 +321,13 @@ def main():
             groups = residue_groups(st)
             torsions = torsion_masks(st)
             mask0 = tmask & np.isfinite(ref)
+            v2g = V2Grad(st, ref, mask0, m["sequence"], a.v2_params)
 
             def report(x, it, lever, t0):
                 g = geom_of(st, x, resolved)
                 return dict(entry=entry, candidate=cif_c.name, lever=lever, iteration=it,
                             loss=loss_of(st, x, a.probe, ref, mask0),
+                            loss_v2=v2g.loss(x),
                             rmsd=kabsch_rmsd(x[sel_model], truth_ca[sel_truth]),
                             cum_disp=kabsch_rmsd(x[ca_idx], x0[ca_idx]),
                             seconds=round(time.time() - t0, 1), **g)
@@ -228,7 +338,13 @@ def main():
                 x = x0.copy()
                 rows.append(report(x, 0, lever, t0))
                 for it in range(1, a.iters + 1):
-                    if lever == "cartesian_atom":
+                    if lever == "v2_atom":
+                        _, gx = v2g.grad(x)
+                        x, _ = step_cartesian(x, -gx, ca_idx, a.step)
+                    elif lever == "v2_torsion":
+                        d = -fd_torsion_v2(v2g, x, torsions)
+                        x, _ = step_torsion(x, torsions, d, ca_idx, a.step)
+                    elif lever == "cartesian_atom":
                         d = -fd_cartesian(st, x, a.probe, ref, mask0, None)
                         x, _ = step_cartesian(x, d, ca_idx, a.step)
                     elif lever == "cartesian_residue":
@@ -245,13 +361,15 @@ def main():
                 print(f"  {entry} {cif_c.name[:28]:<28} {lever:<18} {a.iters} iters  "
                       f"rmsd {rows[-(a.iters+1)]['rmsd']:.4f} -> {r['rmsd']:.4f}  "
                       f"loss {rows[-(a.iters+1)]['loss']:.3e} -> {r['loss']:.3e}  "
+                      f"v2 {rows[-(a.iters+1)]['loss_v2']:.3e} -> {r['loss_v2']:.3e}  "
                       f"disp {r['cum_disp']:.3f}  cn_out {r['n_peptide_outliers']}  {r['seconds']:.0f}s", flush=True)
 
         if rows:
             import pandas as pd
             pd.DataFrame(rows).to_csv(a.out / f"iter_{entry}.csv", index=False)
             json.dump(dict(entry=entry, levers=a.levers, iters=a.iters, step=a.step, probe=a.probe,
-                           fd_ang=FD_ANG, fd_deg=FD_DEG, seed=a.seed, n_rows=len(rows)),
+                           fd_ang=FD_ANG, fd_deg=FD_DEG, seed=a.seed, n_rows=len(rows),
+                           v2_params=str(a.v2_params)),
                       open(a.out / f"iter_{entry}.json", "w"), indent=2)
             print(f"  wrote {a.out}/iter_{entry}.csv", flush=True)
 
