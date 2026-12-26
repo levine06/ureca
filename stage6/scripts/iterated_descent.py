@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import sys
 import time
@@ -334,7 +335,12 @@ def main():
 
             for lever in a.levers:
                 t0 = time.time()
-                rng = np.random.default_rng(a.seed + abs(hash((entry, cif_c.name, lever))) % 2**31)
+                # blake2b, not hash(): hash() on a str/tuple is salted per process by PYTHONHASHSEED, so
+                # --seed 0 did NOT reproduce a run. Only the `random` arm draws from this rng, so the
+                # guided levers were never affected, but the committed random column cannot be regenerated.
+                tag = f"{entry}/{cif_c.name}/{lever}".encode()
+                off = int.from_bytes(hashlib.blake2b(tag, digest_size=8).digest(), "big") % 2**31
+                rng = np.random.default_rng(a.seed + off)
                 x = x0.copy()
                 rows.append(report(x, 0, lever, t0))
                 for it in range(1, a.iters + 1):

@@ -170,3 +170,20 @@ incoherent one and cannot separate "right direction" from "more movement". This 
 was written. P1 is **kept as registered** rather than redefined after the fact; the clean lever contrast is P3,
 where cumulative displacement matches to within 2% (0.247 vs 0.243; 0.249 vs 0.248), and S3's geometry
 comparison is explicitly at matched cumulative displacement and so is unaffected.
+
+**2026-12-26 — the `random` arm's seeding was not reproducible, and the committed results cannot be
+regenerated.** `iterated_descent.py` seeded each rollout with `a.seed + abs(hash((entry, cif_c.name,
+lever))) % 2**31`. Python salts `hash()` on `str` and `tuple` per process via `PYTHONHASHSEED`, so `--seed 0`
+produced different draws on every invocation. This was raised in external review and confirmed by inspection,
+after the array had run and the results were committed at `7b26f4e`.
+
+Scope is narrow. The `rng` is consumed at exactly one place, `d = rng.normal(size=x.shape)`, inside the
+`random` lever; `v2_atom` and `v2_torsion` take no random draws, so **both guided arms and every primary
+endpoint are unaffected**. What is lost is the ability to regenerate the committed `random` column
+bit-for-bit. The aggregate is nonetheless stable — it averages 75 proteins × 3 candidates, and the random
+arm's role is as a null whose expectation, not whose realisation, carries the argument.
+
+Fixed in place with `hashlib.blake2b`, which is deterministic across processes. Reruns from this point forward
+will reproduce, but they will **not** match the committed random column, which was drawn under the salted
+seed. The committed numbers are left as they are rather than regenerated, because re-running would silently
+replace a published result with a different draw of the same null.

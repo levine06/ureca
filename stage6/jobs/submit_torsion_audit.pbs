@@ -1,0 +1,21 @@
+#!/bin/bash
+#PBS -N s6_tors_audit
+#PBS -P as_sbs_richard.she
+#PBS -J 0-7
+#PBS -l select=1:ncpus=8:mem=16gb
+#PBS -l walltime=12:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/logs/
+
+set -u
+cd /home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+OUT=/home/mlee116/stage6-runs/oracle/torsion_audit
+mkdir -p "$OUT"
+
+# Panel frozen in stage6/TORSION_AUDIT.md section 2.
+PANEL=(7WCI_A 7F1H_A 9VOQ_A 8QVO_A 7AD5_A 9DJ9_A 7ZEE_A 5CET_A)
+ENTRY=${PANEL[$PBS_ARRAY_INDEX]}
+
+"$PY" stage6/scripts/torsion_audit.py --entries "$ENTRY" --out "$OUT"
+echo "rc=$? entry=$ENTRY"
