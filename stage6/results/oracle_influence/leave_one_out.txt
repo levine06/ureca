@@ -1,0 +1,66 @@
+source: /home/mlee116/ureca/stage6/results/oracle_probe/per_protein.csv
+subgroup=low_plddt target=0.1  n=37
+FULL-SAMPLE MEAN (primary): -0.00751  95% CI [-0.01215, -0.00304]
+RESULTS.md 2.16 reports:    -0.00750  95% CI [-0.0122, -0.0029]
+reproduced: True
+
+=== all leave-one-out means, ordered by |change| ===
+entry          d_rmsd   loo_mean     change  audited
+9QQ9_A        0.03018   -0.00856   -0.00105  
+8TFI_A       -0.03862   -0.00665   +0.00086  
+7VKP_A       -0.03627   -0.00671   +0.00080  
+8BVO_A       -0.03209   -0.00683   +0.00068  
+8ZNU_A       -0.02951   -0.00690   +0.00061  
+8QRY_A       -0.02723   -0.00696   +0.00055  
+8XVO_A        0.00830   -0.00795   -0.00044  
+9FS7_A       -0.02331   -0.00707   +0.00044  
+7ON8_A        0.00714   -0.00792   -0.00041  
+4QY7_A        0.00711   -0.00792   -0.00041  
+8BPZ_A        0.00622   -0.00789   -0.00038  
+29MD_A        0.00587   -0.00788   -0.00037  
+9DJ9_A        0.00502   -0.00786   -0.00035  *
+7DCM_A        0.00420   -0.00784   -0.00033  
+7ZEE_A        0.00400   -0.00783   -0.00032  *
+9FW7_A       -0.01902   -0.00719   +0.00032  
+9SOS_A        0.00378   -0.00783   -0.00031  
+5CET_A       -0.01853   -0.00721   +0.00031  *
+9D01_A        0.00346   -0.00782   -0.00030  
+9LRZ_A        0.00298   -0.00780   -0.00029  
+7PL7_A        0.00138   -0.00776   -0.00025  
+7DU0_A       -0.01621   -0.00727   +0.00024  
+7Q71_A       -0.01591   -0.00728   +0.00023  
+9D14_A        0.00039   -0.00773   -0.00022  
+7ZBF_A       -0.01518   -0.00730   +0.00021  
+7MQQ_A       -0.00073   -0.00770   -0.00019  
+8YSS_A       -0.01390   -0.00734   +0.00018  
+9RRZ_A       -0.00179   -0.00767   -0.00016  
+7VS2_A       -0.01248   -0.00737   +0.00014  
+9ETK_A       -0.00278   -0.00764   -0.00013  
+9YUV_A       -0.01187   -0.00739   +0.00012  
+9GLI_A       -0.01185   -0.00739   +0.00012  
+8EV4_A       -0.00462   -0.00759   -0.00008  
+7AD5_A       -0.01004   -0.00744   +0.00007  *
+7WMY_A       -0.00930   -0.00746   +0.00005  
+8X3H_A       -0.00871   -0.00748   +0.00003  
+9SH4_A       -0.00804   -0.00750   +0.00001  
+
+max |change| from dropping any single protein: 0.00105 A
+sign of the mean survives every single exclusion: True
+largest single-protein influence as a fraction of the effect: 13.9%
+
+=== the eight audited proteins ===
+         d_rmsd  loo_mean   change
+entry                             
+9DJ9_A  0.00502  -0.00786 -0.00035
+7ZEE_A  0.00400  -0.00783 -0.00032
+5CET_A -0.01853  -0.00721  0.00031
+7AD5_A -0.01004  -0.00744  0.00007
+audited proteins in this subgroup: 4 of 8 (the rest are high-pLDDT and not in this statistic)
+
+=== uncertainty recomputed for highlighted exclusions (full sample stays primary) ===
+set                        n       mean     CI low    CI high  excludes 0?
+full sample (PRIMARY)     37   -0.00751   -0.01215   -0.00304  yes
+excl 5CET_A               36   -0.00721   -0.01194   -0.00253  yes
+excl 9DJ9_A               36   -0.00786   -0.01262   -0.00319  yes
+excl 7ZEE_A               36   -0.00783   -0.01262   -0.00313  yes
+excl 7AD5_A               36   -0.00744   -0.01220   -0.00271  yes

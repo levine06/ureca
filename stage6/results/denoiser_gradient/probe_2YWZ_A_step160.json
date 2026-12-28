@@ -1,0 +1,66 @@
+{
+  "probe_step": 160,
+  "sigma": 1.017034888267517,
+  "sample": 0,
+  "loss_detached_x0": 0.01408158994860741,
+  "g_detached_rms": 5.827474864343599e-05,
+  "loss_composed": 0.01408158994860741,
+  "loss_matches_detached": true,
+  "grad_finite": true,
+  "grad_nonzero_atoms": 850,
+  "n_real_atoms": 850,
+  "g_composed_rms": 8.032583536987659e-06,
+  "g_composed_max": 6.95624403306283e-05,
+  "forward_s": 0.3266453742980957,
+  "backward_s": 0.18932056427001953,
+  "peak_rss_mb": 4471.62109375,
+  "rss_growth_mb": 156.26953125,
+  "cos_composed_vs_detached": 0.26681233802996746,
+  "norm_ratio_composed_over_detached": 0.13783986962125877,
+  "directional_derivative_analytic": -0.00023418801720254123,
+  "fd": [
+    {
+      "eps": 0.001,
+      "loss_plus": 0.014081347463348864,
+      "loss_minus": 0.014081817336415843,
+      "fd_directional": -0.00023493653348964638,
+      "rel_err": 0.003196219413983866,
+      "descent_lowers_loss": true
+    },
+    {
+      "eps": 0.01,
+      "loss_plus": 0.014079246689857538,
+      "loss_minus": 0.014083927893619303,
+      "fd_directional": -0.0002340601880882788,
+      "rel_err": 0.0005458396880822207,
+      "descent_lowers_loss": true
+    },
+    {
+      "eps": 0.05,
+      "loss_plus": 0.014069877722085055,
+      "loss_minus": 0.01409329035448014,
+      "fd_directional": -0.00023412632395084648,
+      "rel_err": 0.0002634347070003737,
+      "descent_lowers_loss": true
+    },
+    {
+      "eps": 0.1,
+      "loss_plus": 0.014058156191425655,
+      "loss_minus": 0.014104980416658698,
+      "fd_directional": -0.00023412112616521576,
+      "rel_err": 0.0002856296326537653,
+      "descent_lowers_loss": true
+    },
+    {
+      "eps": 0.5,
+      "loss_plus": 0.013964700964063603,
+      "loss_minus": 0.01419795869757991,
+      "fd_directional": -0.00023325773351630733,
+      "rel_err": 0.003972379532251372,
+      "descent_lowers_loss": true
+    }
+  ],
+  "fd_best_rel_err": 0.0002634347070003737,
+  "fd_best_eps": 0.05,
+  "descent_lowers_loss_any": true
+}

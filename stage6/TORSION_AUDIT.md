@@ -96,3 +96,62 @@ from this panel.
 ## 8. Deviations
 
 Logged here as they occur.
+
+**2026-12-27 — the rule fired for a rerun, and its median criterion was badly specified.**
+
+Results, 8/8 panel complete, 7 settings each. Applying Section 6 literally:
+
+- *Sign stability*: **passes cleanly.** Every protein keeps the sign of its Δ Cα RMSD at every one of the
+  seven settings, at both displacements. Zero flips out of 112 protein-setting-displacement cells.
+  Magnitudes are stable too (e.g. 7F1H_A spans −0.0179 to −0.0204 Å at 0.05 Å across all settings).
+- *Panel median within ±25%*: **breached.** At 0.10 Å the median ratio against the committed setting runs
+  0.47–0.81 across settings; at 0.05 Å it runs −0.69 to −0.02.
+
+Section 6 therefore triggers "rerun the affected probe analysis and revise its interpretation". Section 7's
+mixed-result path does not apply: the band is breached at most settings, not a minority.
+
+The criterion was a poor choice, and the fault is in this document, not the data. The ±25% band was set
+expecting a panel median near §2.16's −0.0075 Å. The realised panel splits **4 better / 4 worse**, so the
+median at 0.05 Å is +0.000295 Å — a midpoint between two near-zero values, where a 0.0004 Å shift flips its
+sign and any ratio against it is meaningless. A statistic that unstable cannot test anything. This was
+foreseeable when the panel was frozen and was not foreseen.
+
+Recorded here without acting on it. Whether to rerun as the frozen rule directs, or to re-specify the
+criterion per-protein and expand the panel, is a deviation decision and is not taken unilaterally.
+
+A separate observation, outside this audit's scope: the panel median Δ Cα RMSD at 0.10 Å is **+0.0035 Å**,
+positive, where §2.16 reports −0.0075 Å over 75 proteins. That is a panel-versus-population difference, not
+a numerical one, and it bears on §2.16 independently of anything tested here.
+
+## 9. Revised numerical tolerance (POST-AUDIT, not pre-registered)
+
+**This criterion was written on 2026-12-27, after the sweep results in Section 8 were seen.** It is a
+post-audit criterion and carries none of the authority of Sections 2–7, which were frozen in advance. It
+replaces the ±25% median rule only because that rule was shown to be degenerate, and it is recorded here so
+the replacement is visible rather than silent. It is fixed before the influence analysis is run and does not
+depend on anything that analysis shows.
+
+Ratios are abandoned. Tolerances are absolute, in Ångström, and are stated separately for the two levels,
+which need different bands:
+
+**Per-protein.** A protein's Δ Cα RMSD must not change by more than **0.0075 Å** — one full effect size —
+across the settings in Section 3. Rationale: a protein contributing to an estimate whose magnitude is
+0.0075 Å cannot be allowed to wobble by more than that estimate under a choice of `n_points`, or its
+contribution is numerically meaningless.
+
+**Aggregate.** The low-pLDDT subgroup mean, which is §2.16's own statistic, must not shift by more than
+**0.0023 Å**, a quarter of that estimate's CI width of 0.0093 Å ([−0.0122, −0.0029]). Rationale: a shift
+below this leaves the interval's location materially unchanged; above it, the published digits are not
+supported.
+
+Both are conventions chosen for this quantity, not validated thresholds. They are stated so that the
+judgement is explicit and checkable, not because a different band would be indefensible.
+
+**Scope.** Applied to the eight-protein panel only. The aggregate band is evaluated on this panel's four
+low-pLDDT proteins and **does not license extrapolating any shift to the 37**. A four-protein mean cannot
+revise a 37-protein mean, and the −0.0115 Å figure floated in conversation on 2026-12-27 was an improper
+extrapolation and is withdrawn.
+
+**Also withdrawn.** The reading that small RMSD changes under differing gradient directions show direction
+to be irrelevant, or show under-determination to be the cause. That observation is consistent with both and
+establishes neither.
