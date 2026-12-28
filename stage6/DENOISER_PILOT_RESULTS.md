@@ -244,7 +244,8 @@ recorded separately below.
 - Nothing about 1L66_A. Why one protein improves monotonically to −0.576 Å (seed-averaged) while five
   degrade is unexplained, and with n = 1 it is a lead, not a finding. It is **not** a licence to re-select
   the panel, and any follow-up must evaluate accuracy without selecting proteins around it.
-- Nothing about Test A or Test B, which were not touched.
+- Nothing about Test A or Test B, which this pilot did not use. (They are not untouched overall: Stage 3
+  inspected them and Stage 4 evaluated on them — see `stage4/rerank_candidates.py:38-40`.)
 - Nothing about whether a geometry-preserving variant would do better. Constraining or preserving covalent
   geometry **changes the effective correction direction**, so that is a different method requiring its own
   pre-registration, not a repair of this one.
@@ -434,4 +435,131 @@ on expected return, not on impossibility.
 **This is a budget decision, not a proof that residue-level accessibility guidance is impossible.** Nothing
 here bounds what a different forward model, a different objective, or a different movement parameterisation
 could achieve, and `DENOISER_PILOT.md` §6 already refused to license escalation toward the same signal on
-the strength of a negative. Test A and Test B remain untouched.
+the strength of a negative. Test A and Test B were not used in any Stage 6 run, though they are not blind
+to the accessibility signal (`stage4/rerank_candidates.py:38-40`).
+
+### 11.6 What the stopping decision does NOT rest on (2026-12-28)
+
+Four arguments were offered in support of stopping that overreach. The decision in §11.5 stands on cost and
+accumulated disappointing results; it does **not** stand on any of these, and they are corrected here so the
+record does not carry them as settled.
+
+| overreaching claim | correction |
+|---|---|
+| §2.16 "removes the surrogate-mismatch explanation" | It measures **finite-difference true-SASA descent under one torsion update procedure** on finished structures. It is a useful benchmark and a strong constraint on *that* route; it is **not a universal ceiling** on what a better forward model could buy under a different procedure. (Already recorded in `DENOISER_GRADIENT.md` §5 and `DENOISER_PILOT.md` §6.) |
+| The 0.1205 Å pool gap (§2.9.1) bounds what guidance can achieve | It bounds **selection from an existing pool**, not **generation** of new structures — and generation is what guidance attempts. It also does not establish that only one protein in the set has a packing error; it shows one protein dominates the *available selection gain*. |
+| The deterministic tail rules out particle steering | It rules out **ordinary stochastic branching at two of the three tested checkpoints** (σ≈1.0 and σ≈0.1, which have zero remaining noise injections). **Step 139 (σ≈10) retains 20 injections** and remains available under the existing sampler. Whether branching there is worthwhile is **untested**. |
+| §2.16's S1 "refutes" pLDDT gating | S1 = −0.0052 Å, CI [−0.0499, +0.0389]. That is **no demonstrated subgroup interaction**, not a refutation. The interval permits effects of either sign. |
+
+**Stopping can be justified by cost and accumulated disappointing results without proving every alternative
+impossible.** That is the basis here. Each of the four alternatives surveyed — a geometric differentiable
+SASA forward model, uncertainty-aware (tolerance-band) restraints, coordinated helix/domain movement, and
+gradient-free particle steering at step 139 — remains **possible and untested or under-tested**. None is
+pursued within this project's budget.
+
+## 12. Diagnostic: does V2 produce a corrective gradient at the experimental structure? (2026-12-28)
+
+Run as a **bounded diagnostic**, not a restart of Stage 6. It generates no structures and runs no sampler:
+15 validation proteins already used by this project, their experimental structures, V2 as guidance builds it.
+Script `stage6/scripts/v2_at_truth.py`; data in `stage6/results/v2_at_truth/`. **Interpretation was fixed
+before the run** and is stated in the script's docstring.
+
+Masks and preprocessing are those of `guide_diffusion.loss_atoms`: clipped `rel_1.4` reference,
+`m = lmask & cmask`, side-chain centroid over non-backbone heavy atoms with a CA fallback for glycine.
+
+**Two validity checks, of unequal strength.**
+
+- *Zero-target identity (part 4).* Replacing the reference with **V2's own prediction at the experimental
+  structure** gives loss **0.000e+00** and gradient **0.000e+00** in **15/15**. This validates a **limited
+  identity** — that the loss and its gradient vanish when prediction equals target, as `2(out − target)·∂out/∂x`
+  requires. It does **not** validate the implementation as a whole: the side-chain centroid map, the glycine
+  fallback, the reference construction and the masks are all untested by it, because they cancel when the
+  target is the model's own output. An earlier draft of this section called it validation of "the
+  implementation"; that is withdrawn.
+- *Reference-pipeline consistency.* Conventional SASA MAE of the experimental structure against the reference
+  is **exactly 0**. This is the stronger check: it supports consistency with the reference pipeline, since
+  residue indexing, masks and the probe radius must all align for an exact reproduction.
+
+### 12.1 V2's loss and gradient at truth
+
+| quantity | experimental structure | matched predicted candidate | ratio |
+|---|---|---|---|
+| `L_access_v2` | **0.003774** | 0.008825 | **0.428** |
+| gradient, per-atom RMS of ‖∂L/∂x‖ | **2.2 × 10⁻⁵** | 3.0 × 10⁻⁵ | **0.730** |
+
+Per protein the loss ratio averages **0.531** (range 0.125–0.823, 13/15 above 0.3) and the gradient-norm
+ratio averages **0.740** (range 0.286–0.982). Per-residue residual MAE at truth is **0.048** with a small,
+mixed-sign bias (−0.009 to +0.016) and Spearman **0.956–0.974**.
+
+**V2's gradient at the experimental structure is not small, and it is not zero.** The direction is the
+finding. The **0.730 norm ratio must not be read as a "73%-sized correction"**: guidance normalises the
+gradient and prescribes a target displacement, so the applied correction's size is set by the strength
+schedule, not by ‖g‖. What the ratio does show is that the gradient at truth is of the same order as the
+gradient at a structure that is genuinely wrong — there is no vanishing of the correction where none is
+needed. An earlier draft implied a correction "of comparable magnitude"; the comparable quantity is the raw
+gradient, not the delivered correction.
+
+(`3T6P_A`, the failed fold, is the clean counter-case: its *candidate* loss is 0.0279 against 0.0035 at
+truth — an 8× separation. V2 does detect gross error; the issue is the residual it reports when there is
+none.)
+
+### 12.2 Stepping along −g from the experimental structure
+
+Steps are per-atom RMS displacements along the normalised negative gradient. The structure starts **at**
+truth, so any Cα displacement is movement away from it.
+
+| ε (Å, per-atom RMS) | Cα displacement (Å) | Δ`L_access_v2` | conventional SASA MAE | proteins worse | Δ Cα bond outliers | Δ peptide outliers |
+|---|---|---|---|---|---|---|
+| 0.01 | 0.022 | −2.71 × 10⁻⁴ | **0.00110** | **15/15** | +2.1 | 0.0 |
+| 0.02 | 0.044 | −5.21 × 10⁻⁴ | **0.00200** | **15/15** | +7.9 | 0.0 |
+| 0.05 | 0.109 | −1.14 × 10⁻³ | **0.00465** | **15/15** | +37.5 | 0.0 |
+| 0.10 | 0.218 | −1.80 × 10⁻³ | **0.00886** | **15/15** | +81.9 | 0.0 |
+
+**Read this correctly.** Conventional SASA error starts at **exactly zero**, so any displacement whatever can
+only leave it unchanged or worsen it. "15/15 worse" is therefore **not** evidence of a bad direction — it is
+near-automatic. The "proteins worse" column is reported for completeness and carries little weight.
+
+**The informative observation is the pairing**: V2's loss **decreases monotonically** while agreement with
+the reference it is supposed to approximate **deteriorates monotonically**. Descending the surrogate moves
+away from the quantity the surrogate exists to predict. At 0.218 Å of Cα movement that costs 0.0089 of
+conventional SASA error, roughly 19% of the ~0.0457 total a typical predicted candidate carries.
+
+**Two limits on how far these perturbations transfer.** They are unconstrained Cartesian steps, so they
+damage covalent geometry (Cα bond outliers +81.9 at the largest step); real guidance operates inside the
+sampler, which continues to act on the structure afterwards. These steps therefore demonstrate a property of
+the **loss surface**, not a prediction of in-sampler behaviour.
+
+### 12.3 What this does and does not show
+
+**Shows: local surrogate inconsistency, directly.** V2's minimum is not at the experimental structure, and
+its descent direction there points away from both the truth and from better conventional accessibility
+agreement. Exact matching of every predicted accessibility value therefore has a built-in incentive to
+distort structures that are already correct — the mechanism §2.9.3 inferred from outcomes (the oracle step
+harming accurate proteins, +0.0349 Å, 1/10 better) measured here at its source.
+
+**Does not show** that uncertainty-aware or tolerance-band guidance would improve predictions. A nonzero
+gradient at truth identifies a defect in the loss; it does not establish that removing the defect produces
+better structures. That is a separate empirical question, and the three campaigns in §11.2 are a standing
+caution against assuming the answer.
+
+**Does not explain §2.16's oracle harm.** That experiment descended the **true** Shrake–Rupley gradient with
+**no V2 surrogate in the loop**, and still degraded structures beyond ~0.25 Å. Its finite-step degradation
+and V2's local inconsistency are **distinct mechanisms**, and this diagnostic does not unify them.
+
+**Does not certify V2 anywhere else.** This is one panel of 15 proteins at their experimental structures.
+
+### 12.4 Conclusion
+
+**V2 retains substantial residual error and a nonzero coordinate gradient at experimental structures.
+Unconstrained descent reduces its own loss while worsening conventional SASA agreement and geometry. This
+demonstrates local surrogate inconsistency, but does not establish that correcting it would improve guided
+prediction.**
+
+The practical value is narrower than a route forward: it gives a concrete, measured reason **not to read a
+falling V2 loss as better structural accuracy** — the rule §5 states and §4 observed across arms, now with a
+mechanism behind it.
+
+**No campaign follows from this result.** The stopping decision in §11.5 stands. A nonzero gradient at truth
+is not by itself a reason to resume: it motivates a *specific* experiment that would need separate approval,
+pre-registration and a declared structural effect size, and it does not change the fact that §2.16 measured
+a perfect forward model buying −0.0075 Å under one update procedure.
