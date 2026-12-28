@@ -169,9 +169,14 @@ elsewhere. If the model is ever refitted, both have to move together or Stage 6 
 - Unresolved residues are absent from the coordinates and do not contribute neighbours.
 - The estimate degrades with coordinate noise (see the noise test), so it needs low-noise or denoised coordinates.
 - The optimiser moves atoms freely, so structures after descent are unphysical.
-- v1's limitations above are the reason v2 exists; v2 halves the MAE and gives chi a gradient, but is still a sum of
-  *radial* kernels, so neither model represents directional (solid-angle) occlusion. A differentiable Shrake-Rupley
-  calculation or a learned network would; the plan's optional "small neural network" step has not been needed so far.
+- v1's limitations above are the reason v2 exists; v2 halves the MAE and gives chi a gradient, but v2 remains a
+  **radial neighbour-density approximation and does not explicitly represent directional surface occlusion**. Recent
+  diagnostics found residual error and unwanted descent directions at experimental structures
+  ([stage6/DENOISER_PILOT_RESULTS.md](../stage6/DENOISER_PILOT_RESULTS.md) §12), motivating evaluation of the brief's
+  optional richer differentiable forward model. A **proposed** model must improve held-out SASA prediction and local
+  gradient behaviour relative to v2 before further guidance experiments; criteria are in
+  [FORWARD_MODEL_PLAN.md](FORWARD_MODEL_PLAN.md). This does not establish that a better forward model will improve
+  structural prediction, and the current Stage 6 stopping decision remains unchanged.
 
 ## Run
 
