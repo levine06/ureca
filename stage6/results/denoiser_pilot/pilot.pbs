@@ -1,0 +1,48 @@
+#!/bin/bash
+#PBS -N s6_pilot
+#PBS -P as_sbs_richard.she
+#PBS -J 0-5
+#PBS -l select=1:ncpus=8:mem=48gb
+#PBS -l walltime=10:00:00
+#PBS -j oe
+#PBS -o /home/mlee116/stage6-runs/gpu/pilot_^array_index^.log
+set -u
+cd /home/mlee116/ureca
+PY=/home/mlee116/openfold-3/.pixi/envs/openfold3-base/bin/python
+B=/home/mlee116/stage6-runs/pilot
+PANEL=/home/mlee116/stage6-runs/pilot_panel.tsv
+
+HEAD=$(git rev-parse HEAD)
+SPEC=$(sha256sum stage6/DENOISER_PILOT.md | cut -d' ' -f1)
+LINE=$(sed -n "$((PBS_ARRAY_INDEX+1))p" "$PANEL")
+ENTRY=$(echo "$LINE" | cut -f1); SHA=$(echo "$LINE" | cut -f2)
+MSA=/home/mlee116/stage6-runs/msa_cache/$SHA.npz
+echo "ENTRY=$ENTRY  commit=$HEAD  spec_sha256=$SPEC"
+
+COMMON="--entry $ENTRY --msa-glob $MSA --num-diffusion-samples 1 --model v2"
+
+run () {   # run <outdir> <script> <extra args...>
+  local OD="$1"; shift; local SCRIPT="$1"; shift
+  mkdir -p "$OD"
+  printf '%s\n' "$HEAD" > "$OD/GIT_COMMIT"
+  printf '%s\n' "$SPEC" > "$OD/SPEC_SHA256"
+  local T0=$SECONDS
+  if "$PY" "$SCRIPT" $COMMON --out "$OD" "$@" > "$OD/run.out" 2>&1; then
+    local N=$(find "$OD/structures" -name '*_model.cif' 2>/dev/null | wc -l)
+    if [ "$N" -eq 0 ]; then echo "  FAIL(no-structure) $OD"; echo FAIL_NO_STRUCTURE > "$OD/STATUS";
+    else echo "  ok $(( SECONDS - T0 ))s  $OD"; echo "OK $(( SECONDS - T0 ))" > "$OD/STATUS"; fi
+  else
+    echo "  FAIL(rc) $OD"; echo FAIL_RC > "$OD/STATUS"; tail -3 "$OD/run.out" | sed 's/^/     /'
+  fi
+}
+
+for SEED in 42 7 31337; do
+  S="$B/$ENTRY/seed$SEED"
+  run "$S/unguided" stage6/scripts/denoiser_guide.py --seeds $SEED --step-rms 0 --input-rms 0
+  for R in 0.05 0.1 0.2; do
+    run "$S/composed$R" stage6/scripts/denoiser_guide.py --seeds $SEED --step-rms 0 --input-rms $R
+    run "$S/shuffled$R" stage6/scripts/denoiser_guide.py --seeds $SEED --step-rms 0 --input-rms $R --shuffle-seed 1
+    run "$S/detached$R" stage6/scripts/guide_diffusion.py --seeds $SEED --step-rms $R --lever cartesian
+  done
+done
+echo "DONE $ENTRY"
