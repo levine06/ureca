@@ -76,18 +76,61 @@ Any comparison with v2 must use **identical proteins, identical candidates, iden
 identical coordinate metrics**, computed in the same run. Differences in panel or metric convention have
 already produced misleading comparisons in this project and are not acceptable here.
 
-## 5. Split discipline
+## 5. Dataset manifest
 
-- **Validation is spent.** Both Stage 6 campaigns scored there, and the v2 numbers below were inspected
-  while developing Stage 6. Results on those proteins are **development evidence**, not fresh confirmation,
-  and must be labelled as such.
-- A genuinely held-out claim therefore needs proteins not used in any Stage 1 split already consumed — the
-  spare screened set is the natural source.
-- **Test A and Test B are not used for the new forward-model development.** They are *not* untouched
-  overall: `stage4/rerank_candidates.py:38-40` discloses that they were **inspected in Stage 3** (per-protein
-  correlations, controls and selection plots of accessibility error against structural error) and so are
-  **not blind to the accessibility signal**, and Stage 4's `evaluate` step scored them. No λ was tuned on
-  them. Nothing here fits, selects or tunes on them.
+Frozen protein-level assignment: **`stage5/datasets/forward_model_splits.csv`** (entry, sequence_cluster,
+role, provenance, length). Generated before any model exists.
+
+**Partition is by sequence cluster, not by protein.** Every version of a protein — experimental structure,
+predicted candidates, controlled perturbations — stays in its cluster's split, and a cluster never spans two
+roles (verified: 0 of 160 clusters span roles).
+
+| role | proteins | clusters | what it is |
+|---|---|---|---|
+| `train` | 39 | 30 | fit the model |
+| `model_selection` | 24 | 15 | architecture and hyper-parameter choice |
+| `internal_eval` | 175 | 75 | compare against v2 on the frozen harness |
+| `excluded_test` | 57 | 40 | Test A / Test B clusters — **not used at any stage of this work** |
+
+The 295 filter-passing proteins sit in 160 clusters. 160 were named by the Stage 1 splits (85) and the spare
+set (75); the remaining **135 are cluster-mates** of those and inherit their cluster's role, which is what
+prevents leakage.
+
+### 5.1 No blind evaluation set currently exists
+
+This is the gap that matters, and it is worse than "the spares were inspected".
+
+- The spare set is **not fresh**: all **75** spare proteins were used in the oracle ceiling experiment
+  (`stage6/RESULTS.md` §2.16) and the checkpoint analyses. `internal_eval` is therefore **development
+  evidence**, and results on it must be labelled as such — never as blind confirmation.
+- The **filter-passing pool is fully consumed**. All 160 clusters of `filtered_candidates.csv` are named by
+  a split or the spare set; **zero** filter-passing proteins sit in an unused cluster.
+- `all_candidates.csv` holds 2502 proteins in 1151 clusters, of which **991 clusters are unused** — but
+  **none of their 2039 proteins passes the standard filters**: 1523 are `EXCLUDE` and 516 are `FLAG`.
+
+So a genuinely blind set has to be **created**, not selected. The only in-repo source is the **516 FLAG
+proteins across 262 unused clusters**, which need manual review first — their commonest flag reasons are
+reviewable rather than fatal ("confirm not required for folding" ×303, poly-His terminal tag ×125,
+soluble domain of a transmembrane protein ×129). Re-screening those, or a fresh RCSB query, is a
+**prerequisite for any blind claim** and is not part of prototype development.
+
+**Both facts must be stated together, and neither alone.** `internal_eval` is cluster-disjoint from `train`
+and `model_selection` and is excluded from fitting, so results on it **are held out from training** — that
+is a real and reportable property. But those same 75 proteins were used in the oracle ceiling experiment and
+the checkpoint analyses, so their results **already informed this project**, and they are **not a fresh,
+blind confirmation set**. An earlier draft said no result "may be described as held-out or blind"; that was
+too absolute and is withdrawn. The accurate form is: *held out from training, not an independent
+confirmation set.*
+
+A **confirmatory** claim needs the independent set of §5.1 and is the only claim blocked until it exists.
+
+### 5.2 Test A and Test B
+
+Not used for the new forward-model development. They are *not* untouched overall:
+`stage4/rerank_candidates.py:38-40` discloses that they were **inspected in Stage 3** (per-protein
+correlations, controls and selection plots of accessibility error against structural error) and so are
+**not blind to the accessibility signal**, and Stage 4's `evaluate` step scored them. No λ was tuned on them.
+Nothing here fits, selects or tunes on them.
 
 ## 6. v2's measured baseline
 
@@ -107,15 +150,59 @@ The numbers any proposal is compared against. Sources: this README (§ *v2*), `s
 | cosine against the true gradient | +0.4405 | §2.9.4 |
 | ∂(rel SASA MAE)/∂(Cα RMSD) under φ/ψ perturbation | +0.0246 Å⁻¹ [+0.0211, +0.0283] | §2.9.2 |
 
-## 7. What passing would and would not license
+## 7. Advancement criteria — what counts as passing
+
+**Frozen before any model is trained**, so "better" cannot be chosen retrospectively. All figures are
+computed on `internal_eval` (75 clusters) by the comparison protocol of §4, against v2 in the same run.
+
+**A1 — main accuracy metric: MAE of predicted per-residue relative SASA** against conventional
+Shrake–Rupley (probe 1.4 Å). Single, named, primary.
+
+**The comparison is paired.** v2 is **recomputed on the exact evaluation proteins in the same run**, and the
+decision quantity is the **paired difference `MAE(new) − MAE(v2)` with a cluster-bootstrap 95% CI**
+(resampling the 75 `internal_eval` clusters, protein values averaged within cluster first).
+**Pass: the CI lies entirely below zero.** Comparing a new model against the historical figure 0.049 would
+mix panels and discard the pairing, and is not acceptable — an earlier draft of this criterion did exactly
+that and is superseded.
+
+*Separately labelled absolute goal (not a pass condition):* MAE ≤ 0.039, a ≥20% reduction on v2's published
+validation figure of 0.049 ± 0.005. Reported as a goal met or missed, never as the decision.
+
+Pearson, Spearman and balanced accuracy are reported alongside but do not decide A1, and **must not
+regress**, also paired against v2 recomputed on the same proteins.
+
+**A2 — coordinate-response test.** Under the φ/ψ perturbation family of `backbone_sensitivity.py`, the
+model's predicted relative-SASA MAE must track the conventional calculation's response across the
+0.25–4.0 Å ladder. v2's reference slope is ∂(rel SASA MAE)/∂(Cα RMSD) = **+0.0246 Å⁻¹**
+[+0.0211, +0.0283] for the *conventional* calculation.
+**Pass: the model's own slope within ±25% of the conventional slope, and monotone across all seven rungs.**
+This is a benchmark under that perturbation family only (§2), and the pass statement must name it.
+
+**A3 — gradient behaviour at experimental structures** (`v2_at_truth.py`, identical panel and ε ladder).
+**Pass: strictly less conventional-SASA degradation than v2 at matched Cα displacement**, at every ε. v2's
+value at 0.218 Å is **0.0089**. **A zero gradient is not required** (§3, S1).
+
+**Both A1 and A2 must pass, and A3 must not regress, for the model to be called better than v2.**
+Any single criterion passing is reported, not advanced on.
+
+**Reported, never decisive:** between-candidate ρ (v2 +0.725), cosine against the true gradient (v2
++0.4405), and the loss-at-truth ÷ loss-at-candidate ratio **with both absolute losses** (§3, S3).
+
+**If a criterion is missed**, the result is reported as a miss. Thresholds are not renegotiated after the
+fact; a changed threshold is an appended, dated deviation naming what it superseded and why.
+
+## 8. What passing would and would not license
 
 Meeting P1 and P2 with better S1–S4 establishes **a better forward model and better local gradient
 behaviour**. That is the Stage 5 deliverable and it stands on its own under the brief.
 
 It would **not** establish that guided prediction improves. Clearing these criteria would justify **one
 bounded, separately pre-registered Stage 6 test** with a declared structural effect size — not a campaign,
-and not a resumption of any closed formulation. `stage6/RESULTS.md` §2.16 measured a *perfect* forward model
-buying −0.0075 Å under one torsion-descent procedure; that constrains the route it tested, and a better
+and not a resumption of any closed formulation. `stage6/RESULTS.md` §2.16 measured −0.0075 Å using the
+**conventional (true) Shrake–Rupley gradient under finite-difference torsion descent**. That is a
+**numerical benchmark for that update procedure**, not an upper bound on what a forward model can buy:
+calling it a "perfect forward model" result overstates it, because the result is a property of the probe
+and the lever as much as of the accessibility signal. It constrains the route it tested, and a better
 surrogate has no answer to it yet.
 
 **The Stage 6 stopping decision (`stage6/DENOISER_PILOT_RESULTS.md` §11.5) is unchanged by this document and

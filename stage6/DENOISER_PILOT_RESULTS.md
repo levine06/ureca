@@ -562,4 +562,5 @@ mechanism behind it.
 **No campaign follows from this result.** The stopping decision in §11.5 stands. A nonzero gradient at truth
 is not by itself a reason to resume: it motivates a *specific* experiment that would need separate approval,
 pre-registration and a declared structural effect size, and it does not change the fact that §2.16 measured
-a perfect forward model buying −0.0075 Å under one update procedure.
+§2.16's −0.0075 Å, which is a **conventional-SASA numerical benchmark under finite-difference torsion
+descent** — not an upper bound on what any forward model can buy.
