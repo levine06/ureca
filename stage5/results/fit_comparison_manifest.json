@@ -1,0 +1,114 @@
+{
+  "setting": {
+    "w": 0.1,
+    "K": 256,
+    "probe": 1.4,
+    "radii": "bondi"
+  },
+  "config": {
+    "seed": 20261229,
+    "epochs": 400,
+    "lr": 0.005,
+    "ckpt_every": 10,
+    "n_rot": 8,
+    "steps": [
+      0.05,
+      0.1,
+      0.2
+    ],
+    "selected_epoch": 120
+  },
+  "affine": {
+    "a": 0.9868849153888084,
+    "b": -0.0067687355981486865
+  },
+  "train": [
+    {
+      "entry": "1WHP_A",
+      "n_res_scored": 94
+    },
+    {
+      "entry": "1AYD_A",
+      "n_res_scored": 92
+    },
+    {
+      "entry": "3RNT_A",
+      "n_res_scored": 104
+    },
+    {
+      "entry": "2YWZ_A",
+      "n_res_scored": 111
+    },
+    {
+      "entry": "2H36_A",
+      "n_res_scored": 108
+    }
+  ],
+  "checkpoint": [
+    {
+      "entry": "1JN3_A",
+      "n_res_scored": 242
+    },
+    {
+      "entry": "2A4V_A",
+      "n_res_scored": 156
+    },
+    {
+      "entry": "2NVH_A",
+      "n_res_scored": 152
+    },
+    {
+      "entry": "3DLT_A",
+      "n_res_scored": 236
+    },
+    {
+      "entry": "3T6P_A",
+      "n_res_scored": 330
+    }
+  ],
+  "eval": [
+    {
+      "entry": "1PTF_A",
+      "kind": "predicted",
+      "n_res_scored": 86
+    },
+    {
+      "entry": "1PTF_A",
+      "kind": "perturbed",
+      "n_res_scored": 86
+    },
+    {
+      "entry": "7DU6_A",
+      "kind": "predicted",
+      "n_res_scored": 86
+    },
+    {
+      "entry": "7DU6_A",
+      "kind": "perturbed",
+      "n_res_scored": 86
+    },
+    {
+      "entry": "4DXZ_A",
+      "kind": "predicted",
+      "n_res_scored": 111
+    },
+    {
+      "entry": "4DXZ_A",
+      "kind": "perturbed",
+      "n_res_scored": 111
+    },
+    {
+      "entry": "8PAZ_A",
+      "kind": "predicted",
+      "n_res_scored": 122
+    },
+    {
+      "entry": "8PAZ_A",
+      "kind": "perturbed",
+      "n_res_scored": 122
+    }
+  ],
+  "n_train_residues": 509,
+  "step_failures": [],
+  "internal_eval_used": false
+}

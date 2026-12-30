@@ -1,0 +1,31 @@
+{
+  "w": 0.1,
+  "K": 256,
+  "affine": {
+    "a": 0.98688,
+    "b": -0.00677
+  },
+  "panel": [
+    "6SRL_A",
+    "7EHF_A",
+    "5BOI_A",
+    "5JJO_A",
+    "6YZE_A",
+    "6F4C_A"
+  ],
+  "x0_steps": [
+    0.15,
+    0.4,
+    0.75
+  ],
+  "free_step": 0.1,
+  "n_rot": 8,
+  "rot_seed": 20261229,
+  "rel_limit": 0.25,
+  "abs_mult": 2.0,
+  "movement": "per_residue_rigid_translation",
+  "gradient": "sum_of_atom_gradients",
+  "scope": "detached Cartesian lever only; not composed-input, torsion or confidence",
+  "internal_eval_used": false,
+  "n_failures": 0
+}

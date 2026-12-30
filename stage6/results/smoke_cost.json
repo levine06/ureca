@@ -1,0 +1,122 @@
+{
+  "panel": [
+    {
+      "entry": "6SRL_A",
+      "length": 207,
+      "cluster": "seq30_000877"
+    },
+    {
+      "entry": "6F4C_A",
+      "length": 363,
+      "cluster": "seq30_002326"
+    },
+    {
+      "entry": "1PTF_A",
+      "length": 88,
+      "cluster": "seq30_003242"
+    },
+    {
+      "entry": "7DU6_A",
+      "length": 91,
+      "cluster": "seq30_004029"
+    },
+    {
+      "entry": "8PAZ_A",
+      "length": 123,
+      "cluster": "seq30_004427"
+    },
+    {
+      "entry": "6YZE_A",
+      "length": 336,
+      "cluster": "seq30_004982"
+    },
+    {
+      "entry": "7EHF_A",
+      "length": 217,
+      "cluster": "seq30_010828"
+    },
+    {
+      "entry": "4DXZ_A",
+      "length": 111,
+      "cluster": "seq30_025014"
+    }
+  ],
+  "rows": [
+    {
+      "device": "cpu",
+      "dtype": "float64",
+      "entry": "6SRL_A",
+      "n_res": 207,
+      "n_atoms": 1550,
+      "sec": 35.64725644700229,
+      "peak_mb": NaN
+    },
+    {
+      "device": "cpu",
+      "dtype": "float64",
+      "entry": "6F4C_A",
+      "n_res": 363,
+      "n_atoms": 2799,
+      "sec": 134.89202568749897,
+      "peak_mb": NaN
+    },
+    {
+      "device": "cpu",
+      "dtype": "float64",
+      "entry": "1PTF_A",
+      "n_res": 88,
+      "n_atoms": 637,
+      "sec": 5.108414657996036,
+      "peak_mb": NaN
+    },
+    {
+      "device": "cpu",
+      "dtype": "float64",
+      "entry": "7DU6_A",
+      "n_res": 91,
+      "n_atoms": 678,
+      "sec": 5.935849434114061,
+      "peak_mb": NaN
+    },
+    {
+      "device": "cpu",
+      "dtype": "float64",
+      "entry": "8PAZ_A",
+      "n_res": 123,
+      "n_atoms": 933,
+      "sec": 10.871726214070804,
+      "peak_mb": NaN
+    },
+    {
+      "device": "cpu",
+      "dtype": "float64",
+      "entry": "6YZE_A",
+      "n_res": 336,
+      "n_atoms": 2575,
+      "sec": 104.94893170287833,
+      "peak_mb": NaN
+    },
+    {
+      "device": "cpu",
+      "dtype": "float64",
+      "entry": "7EHF_A",
+      "n_res": 217,
+      "n_atoms": 1590,
+      "sec": 38.79045041045174,
+      "peak_mb": NaN
+    },
+    {
+      "device": "cpu",
+      "dtype": "float64",
+      "entry": "4DXZ_A",
+      "n_res": 111,
+      "n_atoms": 886,
+      "sec": 11.29907806601841,
+      "peak_mb": NaN
+    }
+  ],
+  "guided_steps": 60,
+  "K": 256,
+  "w": 0.1,
+  "note": "cost-only; no structural outcome; selection rule outcome-independent"
+}

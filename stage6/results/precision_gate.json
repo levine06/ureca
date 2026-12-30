@@ -1,0 +1,32 @@
+{
+  "tolerances": {
+    "value_rel": 0.0001,
+    "cosine": 0.9999,
+    "gnorm_rel": 0.001
+  },
+  "results": {
+    "cpu/float32": {
+      "max_value_rel": 1.4129938062626686e-05,
+      "min_cosine": 0.93623982541737,
+      "max_gnorm_rel": 0.15079766090621222,
+      "max_value_abs_nearzero": 1.746529319172213e-08,
+      "max_grad_abs_nearzero_frac": 1.2016524731291981e-08,
+      "n_nearzero_value": 32,
+      "n_nearzero_grad": 1,
+      "n_residues": 1503,
+      "gate": "reduced_precision",
+      "admissible": false
+    }
+  },
+  "nearzero": {
+    "value_floor": 0.001,
+    "value_abs": 1e-05,
+    "grad_floor_frac": 0.001
+  },
+  "float64_equivalence": {
+    "value_rel": 1e-08,
+    "cosine": 0.999999999999,
+    "gnorm_rel": 1e-08
+  },
+  "note": "declared before timing was seen; speed cannot override a failure"
+}

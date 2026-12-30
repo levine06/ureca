@@ -387,7 +387,7 @@ held-out panel proteins / 8 structures. Seed 20261229, 400 epochs, lr 5e-3, chec
 **0.00013** (3.7% relative), and the measured gradient behaviour is essentially unchanged: rotation RMS
 1.75e-03 for both, relative gradient error 0.309 for both, gradient cosine 0.9519 vs 0.9520, step
 responses equal to three decimals. The head's fitted slope **s = 0.9867** sits close to the affine
-**a = 0.98688**. On this panel, 746 parameters bought no measurable improvement over two scalars, so the
+**a = 0.98688**. On this panel, 746 parameters showed no worthwhile added benefit over two scalars, so the
 simpler model is retained.
 
 **Stated carefully.** Train MSE fell 0.000152 -> 0.000017 and plateaued by epoch 100; the checkpoint rule
@@ -418,16 +418,24 @@ says nothing about how much round-off a *different* computation would accumulate
 would need repeated perturbed evaluations of distinct-but-equivalent computations. The case for 15.8%
 being real rests on its size relative to float64 conditioning, not on that zero.
 
-**And the direction change is beneficial, which the value metrics alone would not have shown.** Calibration
-improves the finite-step response at every displacement, and fixes a non-monotonicity: geometry-only gets
-*worse* from 0.10 A to 0.20 A (−0.01390 -> −0.01298), while affine keeps improving (−0.01434 -> −0.01397 is
-still better than geometry-only at both). Correcting the values changed the guidance behaviour for the
-better; it neither concealed a defect nor left guidance untouched.
+**On this panel the direction change was also beneficial, which the value metrics alone would not have
+shown.** Calibration improved the measured finite-step response at all three displacements. But it did
+**NOT** remove the non-monotonicity: every arm degrades from 0.10 A to 0.20 A. Geometry-only goes
+−0.01390 -> −0.01298 (worse by 0.00092); affine goes −0.01434 -> −0.01397 (worse by 0.00037). Affine
+degrades LESS and is better than geometry-only at both displacements — it does not keep improving, and an
+earlier draft of this section wrongly described it that way.
+
+**This does not establish that calibration "fixes overshoot" in general.** These are panel averages over 8
+structures at three fixed displacements; they do not show the behaviour holds per-structure, at other step
+sizes, or under the rotations Part A shows perturb the gradient. The defensible statement is the measured
+one: on this panel, at these displacements, the calibrated response was better at every displacement and
+degraded less with step size.
 
 ## What this does and does not establish
 
 Establishes, on 4 held-out proteins / 8 structures: at (0.10, 256), **affine calibration is the model to
-keep**, and a 746-parameter monotone head adds nothing measurable.
+keep**, and a 746-parameter monotone head shows **no worthwhile added benefit on this panel**.
+An MAE difference of 0.00013 WAS measured; what is unresolved is whether it has any practical value.
 
 Does **not** establish: that (0.10, 256) is an acceptable guidance model — its absolute gradient-stability
 requirement (relative error 0.304 under rotation) is still unjustified against intended use; that the

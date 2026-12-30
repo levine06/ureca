@@ -143,7 +143,10 @@ class SoftShrakeRupley(nn.Module):
         return self.log_w.exp().clamp(0.02, 2.0)
 
     def radii(self, elem_idx):
-        base = torch.tensor([VDW[e] for e in ELEMENTS], dtype=torch.float64, device=self.dr.device)
+        # dtype follows self.dr, not a hardcoded float64: the module must be runnable at a lower
+        # precision for the SS9 precision gate to be measurable at all. Exactly float64 when dr is
+        # float64, so float64 results are unchanged (bit-identical).
+        base = torch.tensor([VDW[e] for e in ELEMENTS], dtype=self.dr.dtype, device=self.dr.device)
         return (base + self.dr.clamp(-0.3, 0.3))[elem_idx]
 
     def soft_sr(self, coords, elem_idx, res_idx, n_res, chunk=None):

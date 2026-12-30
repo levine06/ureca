@@ -85,22 +85,34 @@ def rand_rot(rng):
 
 
 def step_dmae(p, grad, mask, target):
+    """Finite-step response. Returns (values, reason). `reason` is None on success, else a string naming
+    WHY the step could not be taken. Failures are never silently folded into a smaller sample: the caller
+    counts them. An earlier version returned bare NaN and relied on np.nanmean, which would have let an
+    arm that fails on hard structures look better by being scored on the easy remainder."""
     base = np.asarray(p.st.coords, dtype=float).copy()
     g = np.array(grad, dtype=float)
+    if not np.all(np.isfinite(g)):
+        return {s: float("nan") for s in STEPS}, "nonfinite_gradient"
     moving = np.any(g != 0, axis=1)
     if not moving.any():
-        return {s: float("nan") for s in STEPS}
+        return {s: float("nan") for s in STEPS}, "zero_gradient"
     rms = float(np.sqrt((g[moving] ** 2).sum(axis=1).mean()))
     if not np.isfinite(rms) or rms == 0:
-        return {s: float("nan") for s in STEPS}
+        return {s: float("nan") for s in STEPS}, "degenerate_norm"
     d = -g / rms
     m0 = float(np.mean(np.abs(conv_rel(p.st)[mask] - target[mask])))
-    out = {}
+    if not np.isfinite(m0):
+        p.st.coords[:] = base
+        return {s: float("nan") for s in STEPS}, "nonfinite_baseline_mae"
+    out, reason = {}, None
     for s in STEPS:
         p.st.coords[:] = base + s * d
-        out[s] = float(np.mean(np.abs(conv_rel(p.st)[mask] - target[mask]))) - m0
+        v = float(np.mean(np.abs(conv_rel(p.st)[mask] - target[mask])))
+        if not np.isfinite(v):
+            reason = f"nonfinite_mae_at_{s:g}"
+        out[s] = v - m0
     p.st.coords[:] = base
-    return out
+    return out, reason
 
 
 def main():
@@ -255,7 +267,7 @@ def main():
 
     rng = np.random.default_rng(20261229)
     rots = [rand_rot(rng) for _ in range(N_ROT)]
-    recs = []
+    recs, per, failures = [], [], []
     print("=" * 104)
     print(f"{'arm':<15}{'MAE':>9}{'bias':>9} | {'cos vs geom':>12} | {'val rot RMS':>12}{'grad relerr':>12}"
           f"{'grad cos':>10} | {'dMAE .05':>9}{'.10':>9}{'.20':>9}")
@@ -280,16 +292,32 @@ def main():
             cosg.append(float((a_ * b_).sum() / (a_.norm() * b_.norm())))
             norms.append((float(a_.norm()), float(b_.norm())))
             reldiff.append(float((a_ - b_).norm()) / max(float(b_.norm()), 1e-300))
-            d = step_dmae(p, g0.numpy(), msk, target)
+            d, why = step_dmae(p, g0.numpy(), msk, target)
             for s in STEPS:
                 resp[s].append(d[s])
+            if why is not None:
+                failures.append({"arm": arm, "entry": e, "kind": kind, "reason": why})
             gn = float(g0.norm())
+            pv, pg, pc = [], [], []
             for R in rots:
                 yr, gr = loss_grad(p.coords @ R.T, arm)
                 vrot.append(np.abs((yr - y0).numpy()[msk]))
-                grel.append(float((gr - g0 @ R.T).norm()) / max(gn, 1e-300))
+                rel_ = float((gr - g0 @ R.T).norm()) / max(gn, 1e-300)
+                grel.append(rel_); pg.append(rel_)
                 u, v = gr.flatten(), (g0 @ R.T).flatten()
-                gcos.append(float((u * v).sum() / (u.norm() * v.norm())))
+                c_ = float((u * v).sum() / (u.norm() * v.norm()))
+                gcos.append(c_); pc.append(c_)
+                pv.append(float(np.abs((yr - y0).numpy()[msk]).mean()))
+            er_p = y0.numpy()[msk] - p.own[msk]
+            per.append(dict(arm=arm, entry=e, kind=kind, n_res=int(msk.sum()),
+                            n_atoms=int(p.coords.shape[0]), length=int(p.n_res),
+                            mae=float(np.abs(er_p).mean()), bias=float(er_p.mean()),
+                            gnorm=gn, cos_vs_geometry=cosg[-1], reldiff_vs_geometry=reldiff[-1],
+                            val_rot_mean=float(np.mean(pv)), val_rot_max=float(np.max(pv)),
+                            grad_relerr_mean=float(np.mean(pg)), grad_relerr_max=float(np.max(pg)),
+                            grad_cos_mean=float(np.mean(pc)), grad_cos_min=float(np.min(pc)),
+                            step_fail=why or "",
+                            **{f"dmae_{s:g}": d[s] for s in STEPS}))
         er = np.concatenate(errs); vr = np.concatenate(vrot)
         row = dict(arm=arm, w=W, K=K, n=len(er), mae=float(np.abs(er).mean()), bias=float(er.mean()),
                    cos_vs_geometry=float(np.mean(cosg)), cos_vs_geometry_min=float(np.min(cosg)),
@@ -299,19 +327,61 @@ def main():
                    gnorm_arm=float(np.mean([a for a, _ in norms])),
                    gnorm_geom=float(np.mean([b for _, b in norms])),
                    reldiff_vs_geometry=float(np.mean(reldiff)),
-                   **{f"dmae_{s:g}": float(np.nanmean(resp[s])) for s in STEPS})
+                   n_struct=len(ev), n_step_failures=sum(1 for f in failures if f["arm"] == arm),
+                   **{f"dmae_{s:g}": float(np.nanmean(resp[s])) for s in STEPS},
+                   **{f"n_valid_{s:g}": int(np.sum(np.isfinite(resp[s]))) for s in STEPS})
         recs.append(row)
         print(f"{arm:<15}{row['mae']:>9.5f}{row['bias']:>+9.5f} | {row['cos_vs_geometry']:>12.5f} | "
               f"{row['val_rot_rms']:>12.2e}{row['grad_relerr']:>12.3f}{row['grad_cos']:>10.4f} | "
               f"{row['dmae_0.05']:>+9.5f}{row['dmae_0.1']:>+9.5f}{row['dmae_0.2']:>+9.5f}")
 
-    out = ROOT / "stage5" / "results" / "fit_comparison.csv"
+    rd = ROOT / "stage5" / "results"
+    with open(rd / "fit_comparison_per_structure.csv", "w", newline="") as fh:
+        wr = csv.DictWriter(fh, fieldnames=list(per[0].keys())); wr.writeheader()
+        for r in per:
+            wr.writerow(r)
+    with open(rd / "fit_comparison_failures.csv", "w", newline="") as fh:
+        wr = csv.DictWriter(fh, fieldnames=["arm", "entry", "kind", "reason"]); wr.writeheader()
+        for r in failures:
+            wr.writerow(r)
+    torch.save({"state_dict": m.state_dict(), "affine_a": float(a_aff), "affine_b": float(b_aff),
+                "offset_b": float(b_off), "selected_epoch": int(best[1]), "ckpt_mse": float(best[0]),
+                "w": W, "K": K, "seed": SEED_TORCH, "epochs": EPOCHS, "lr": LR,
+                "ckpt_every": CKPT_EVERY, "steps": list(STEPS), "n_rot": N_ROT},
+               rd / "fit_comparison_model.pt")
+    with open(rd / "fit_comparison_manifest.json", "w") as fh:
+        import json
+        json.dump({"setting": {"w": W, "K": K, "probe": 1.4, "radii": "bondi"},
+                   "config": {"seed": SEED_TORCH, "epochs": EPOCHS, "lr": LR,
+                              "ckpt_every": CKPT_EVERY, "n_rot": N_ROT, "steps": list(STEPS),
+                              "selected_epoch": int(best[1])},
+                   "affine": {"a": float(a_aff), "b": float(b_aff)},
+                   "train": [{"entry": e, "n_res_scored": int(k.sum())} for e, _, k in tr],
+                   "checkpoint": [{"entry": e, "n_res_scored": int(k.sum())} for e, _, k in ck],
+                   "eval": [{"entry": e, "kind": kd, "n_res_scored": int(mk.sum())}
+                            for e, kd, _, mk, _ in ev],
+                   "n_train_residues": int(len(xs)),
+                   "step_failures": failures,
+                   "internal_eval_used": False}, fh, indent=2)
+    out = rd / "fit_comparison.csv"
     with open(out, "w", newline="") as fh:
         wr = csv.DictWriter(fh, fieldnames=list(recs[0].keys()))
         wr.writeheader()
         for r in recs:
             wr.writerow(r)
     print(f"\nwritten: {out}")
+    print(f"         {rd / 'fit_comparison_per_structure.csv'}  ({len(per)} rows)")
+    print(f"         {rd / 'fit_comparison_failures.csv'}  ({len(failures)} step-response failures)")
+    print(f"         {rd / 'fit_comparison_model.pt'}  (selected state + affine coefficients)")
+    print(f"         {rd / 'fit_comparison_manifest.json'}  (inputs + configuration)")
+    if failures:
+        print("\nSTEP-RESPONSE FAILURES (these are NOT averaged away):")
+        for f in failures:
+            print(f"   {f['arm']:<15} {f['entry']} {f['kind']}: {f['reason']}")
+    for r in recs:
+        for s_ in STEPS:
+            if r[f"n_valid_{s_:g}"] != r["n_struct"]:
+                print(f"   WARNING {r['arm']} @ {s_} A: {r[f'n_valid_{s_:g}']}/{r['n_struct']} valid")
     print("\ncos vs geom = cosine between this arm's LOSS gradient and the uncorrected one.")
     print("A value below 1 shows a DIRECTION CHANGE only if the difference exceeds numerical error AND both")
     print("gradients have meaningful nonzero norms -- so the norms and the relative difference are reported")
