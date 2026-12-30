@@ -35,6 +35,10 @@ Learned parameters are deliberately few (the point is the geometry, not the capa
   * `log_w`           -- occlusion width, 1 parameter, positive by construction (exp), clamped to [0.02, 2.0]
   * `dr`              -- a per-element radius offset, one per entry of ELEMENTS
   * `head`            -- a small MLP on [soft-SR estimate, residue one-hot] -> relative SASA, ~2k parameters,
+                         The prediction is `softplus(log_s) * rel + head(rel, type)`, so the total slope in
+                         exposure is `softplus(log_s) + head'` -- strictly positive, hence monotone, but NOT
+                         bounded below by 1, so a contraction such as the affine baseline's 0.987 is
+                         representable.
                          MONOTONE IN EXPOSURE BY CONSTRUCTION: the exposure-dependent path carries
                          non-negative weights (softplus-parameterised) and a monotone activation, so more
                          occlusion can never raise predicted accessibility. A non-negative output layer alone
@@ -107,6 +111,13 @@ class SoftShrakeRupley(nn.Module):
         self.w_exp = nn.Parameter(torch.full((hidden,), -2.0, dtype=torch.float64))
         self.w_aa = nn.Parameter(torch.zeros(hidden, len(AA), dtype=torch.float64))
         self.b1 = nn.Parameter(torch.zeros(hidden, dtype=torch.float64))
+        # Learnable POSITIVE slope on the geometric estimate. Without it the model is rel + head(rel),
+        # and since the head is constrained non-decreasing the total slope d(out)/d(rel) = 1 + head' is
+        # at least 1. The affine calibration that works best on held-out proteins has slope 0.987, a
+        # CONTRACTION, which that parameterisation provably cannot represent -- it would have handicapped
+        # the network against a two-scalar baseline for a reason unrelated to capacity.
+        # With out = s*rel + head(rel), slope = s + head' > 0: monotone, and free to go below 1.
+        self.log_s = nn.Parameter(torch.tensor(0.5413, dtype=torch.float64))   # softplus -> 1.0
         self.w_out = nn.Parameter(torch.full((hidden,), -8.0, dtype=torch.float64))
         self.b2 = nn.Parameter(torch.zeros((), dtype=torch.float64))
         # The monotone head sums `hidden` STRICTLY POSITIVE terms, so it cannot output 0 at init without a
@@ -207,7 +218,8 @@ class SoftShrakeRupley(nn.Module):
         rel = abs_area / self.max_asa[aa_idx]
         onehot = torch.zeros(n_res, len(AA), dtype=coords.dtype, device=coords.device)
         onehot.scatter_(1, aa_idx[:, None], 1.0)
-        return (rel + self.head(rel, onehot)).clamp(0.0, 1.5)
+        scale = nn.functional.softplus(self.log_s)
+        return (scale * rel + self.head(rel, onehot)).clamp(0.0, 1.5)
 
 
 def parameter_count(m):

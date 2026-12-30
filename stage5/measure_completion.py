@@ -24,10 +24,18 @@ PART B -- calibration, on HELD-OUT proteins:
     geometry-only          no correction
     offset   y + b         one scalar
     affine   a*y + b       two scalars
-  Reported for values (MAE, bias) AND for the finite-step response, because a constant offset has ZERO
-  gradient -- it can change values without touching descent directions at all -- and an affine scale
-  changes gradient magnitude but not direction. Whether the smoothing bias is a reproducible calibration
-  error or a physics defect is decided by whether a corrector fitted on OTHER proteins transfers.
+  Reported for values (MAE, bias) AND for the finite-step response. NOTE, corrected: a constant offset
+  does NOT leave the descent direction untouched. Guidance differentiates a loss against a target, and for
+  y' = a*f(x) + b,
+        grad_x L_MSE = (2a/N) * J_f^T ( a*f(x) + b - y_ref )
+  so b shifts every residue-wise residual and thereby reweights how the columns of J_f combine: it CAN
+  rotate the coordinate gradient, not merely rescale it. The step responses measured here are an empirical
+  check on this panel, not a guarantee. The direct test -- cosine between calibrated and uncalibrated loss
+  gradients -- is in `fit_comparison.py`.
+
+  Whether a corrector fitted on OTHER proteins transfers is evidence for a transferable correction. It does
+  NOT by itself separate calibration error from a systematic approximation or implementation error, which
+  would transfer too.
 
 The learned head is deliberately NOT fitted here. If a two-scalar corrector transfers, a 745-parameter
 network has to beat it to be worth having.
@@ -159,6 +167,7 @@ def main():
 
     rng = np.random.default_rng(20261229)
     rots = [rand_rot(rng) for _ in range(N_ROT)]
+    recs = []        # machine-readable mirror of everything printed below
 
     print("=" * 100)
     print("PART A -- rotation robustness (absolute units; matched reductions; not normalised by own MAE)")
@@ -180,19 +189,28 @@ def main():
                 gre.append(float((gr - g0 @ R.T).norm()) / max(gn, 1e-300))
                 a, b = gr.flatten(), (g0 @ R.T).flatten()
                 gco.append(float((a * b).sum() / (a.norm() * b.norm())))
-            # response stability: recompute dMAE from the gradient obtained in ONE rotated frame,
-            # mapped back, so the comparison is of the step the model would actually take
-            estr, gr = est_and_grad(m, p, tm, tg, coords=p.coords @ rots[0].T)
-            rr = step_dmae(p, (gr @ rots[0]).numpy(), mask, it["target"])
-            dresp.append(abs(rr[0.10] - r0[0.10]))
+            # response stability over EVERY rotation, not just rots[0]. The earlier version used a single
+            # rotation and its figure was reported as if it were an 8-rotation estimate.
+            for R in rots:
+                _, gr2 = est_and_grad(m, p, tm, tg, coords=p.coords @ R.T)
+                rr = step_dmae(p, (gr2 @ R).numpy(), mask, it["target"])
+                dresp.append(abs(rr[0.10] - r0[0.10]))
         d = np.concatenate(dv)
         print(f"\nw={w}  K={K}   ({len(items)} structures x {N_ROT} rotations)")
         print(f"   VALUES    mean {d.mean():.2e}   RMS {np.sqrt((d**2).mean()):.2e}   "
               f"p95 {np.percentile(d,95):.2e}   p99 {np.percentile(d,99):.2e}   max {d.max():.2e}")
         print(f"   GRADIENTS rel. err mean {np.mean(gre):.3f}  p95 {np.percentile(gre,95):.3f}   "
               f"cosine mean {np.mean(gco):+.4f}  min {np.min(gco):+.4f}")
-        print(f"   RESPONSE  |d(dMAE)| at 0.10 A: mean {np.mean(dresp):.2e}  max {np.max(dresp):.2e}   "
-              f"(the quantity guidance consumes)")
+        print(f"   RESPONSE  |d(dMAE)| at 0.10 A over ALL {N_ROT} rotations: mean {np.mean(dresp):.2e}  "
+              f"p95 {np.percentile(dresp,95):.2e}  max {np.max(dresp):.2e}")
+        recs.append(dict(part="A", w=w, K=K, corrector="", n=len(items) * N_ROT,
+                         val_mean=d.mean(), val_rms=float(np.sqrt((d**2).mean())),
+                         val_p95=float(np.percentile(d, 95)), val_p99=float(np.percentile(d, 99)),
+                         val_max=float(d.max()), grad_relerr_mean=float(np.mean(gre)),
+                         grad_relerr_p95=float(np.percentile(gre, 95)),
+                         grad_cos_mean=float(np.mean(gco)), grad_cos_min=float(np.min(gco)),
+                         resp_mean=float(np.mean(dresp)), resp_p95=float(np.percentile(dresp, 95)),
+                         resp_max=float(np.max(dresp)), mae="", bias="", step_dmae=""))
 
     print("\n" + "=" * 100)
     print("PART B -- calibration fitted on `train`, evaluated on the held-out panel")
@@ -233,6 +251,21 @@ def main():
             e = np.concatenate(errs)
             print(f"   {name:<14} held-out MAE {np.abs(e).mean():.5f}  bias {e.mean():+.5f}   "
                   f"step dMAE(0.10) {np.mean(resp):+.5f}")
+            recs.append(dict(part="B", w=w, K=K, corrector=name, n=len(e),
+                             val_mean="", val_rms="", val_p95="", val_p99="", val_max="",
+                             grad_relerr_mean="", grad_relerr_p95="", grad_cos_mean="", grad_cos_min="",
+                             resp_mean="", resp_p95="", resp_max="",
+                             mae=float(np.abs(e).mean()), bias=float(e.mean()),
+                             step_dmae=float(np.mean(resp))))
+
+    out = ROOT / "stage5" / "results" / "measure_completion.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as fh:
+        wr = csv.DictWriter(fh, fieldnames=list(recs[0].keys()))
+        wr.writeheader()
+        for r in recs:
+            wr.writerow(r)
+    print(f"\nwritten: {out}")
     return 0
 
 

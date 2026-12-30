@@ -240,11 +240,15 @@ ones, so transfer is across conformational regime as well as across proteins.
 
 ## Part A — rotation robustness (absolute units, 8 rotations x 8 structures)
 
-| w | K | value mean | value p99 | **grad rel. err** | **grad cosine** (mean / min) | response \|d(dMAE)\| @0.10 |
+| w | K | value mean | value p99 | **grad rel. err** | **grad cosine** (mean / min) | response \|d(dMAE)\| @0.10 (mean / p95 / max) |
 |---|---|---|---|---|---|---|
-| 0.05 | 64 | 1.17e-02 | 4.48e-02 | **1.181** | **+0.335 / +0.233** | 7.77e-04 |
-| 0.05 | 256 | 2.74e-03 | 1.09e-02 | 0.626 | +0.804 / +0.722 | 6.00e-04 |
-| 0.10 | 256 | 1.36e-03 | 4.99e-03 | **0.304** | **+0.954 / +0.933** | 2.08e-04 |
+| 0.05 | 64 | 1.17e-02 | 4.48e-02 | **1.181** | **+0.335 / +0.233** | 8.89e-04 / 1.94e-03 / **2.80e-03** |
+| 0.05 | 256 | 2.74e-03 | 1.09e-02 | 0.626 | +0.804 / +0.722 | 4.35e-04 / 1.06e-03 / 1.42e-03 |
+| 0.10 | 256 | 1.36e-03 | 4.99e-03 | **0.304** | **+0.954 / +0.933** | 2.12e-04 / 5.95e-04 / **7.15e-04** |
+
+**Response figures CORRECTED (2026-12-29).** The first version of this table computed response stability
+from a SINGLE rotation while values and gradients used all eight, and reported it as an eight-rotation
+estimate. Recomputed over all eight (job 4243929). Machine-readable: `stage5/results/measure_completion.csv`.
 
 **This is R3(b), measured at last, and it disqualifies the cheap setting.** At (0.05, 64) the
 rotation-induced change in the gradient is **larger than the gradient itself** (relative error 1.18) and
@@ -256,10 +260,19 @@ compensates for it. The frozen grid could not have revealed this: it logged no g
 better and is correspondingly more sensitive to where the finite probe points fall.
 
 **Values and response are NOT the same property, and the difference is large.** Relative to the size of
-the step it produces, the response varies by 7.8%, 4.4% and 1.5% respectively — so even (0.05, 64), whose
-gradient direction is badly unstable, still delivers a step whose *aggregate effect* is stable to ~8%.
-Directional instability at the per-atom level partly averages out over many atoms. Neither quantity
-substitutes for the other, and selecting on either alone would have given a different answer.
+the step each produces, response instability is:
+
+| setting | mean | **worst case** |
+|---|---|---|
+| 0.05, 64 | 9.0% | **28.3%** |
+| 0.05, 256 | 3.2% | 10.4% |
+| 0.10, 256 | **1.5%** | **5.1%** |
+
+Directional instability at the per-atom level partly averages out over many atoms, so even (0.05, 64) —
+whose gradient direction is badly unstable — delivers a step stable to ~9% on average. But its **worst
+case is 28%**, which the single-rotation version of this table (7.8%) concealed entirely. The ordering of
+the three settings is unchanged; the spread is much wider than one rotation showed. Neither values nor
+response substitutes for the other, and selecting on either alone would have given a different answer.
 
 ## Part B — calibration transfers, and does NOT change descent directions
 
@@ -351,3 +364,101 @@ never justified against a tolerance derived from intended use. It is the best of
 That is **forward-model overhead only**, measured on 16 cores on a panel of 88-123 residue chains. It is
 not the total campaign cost — it excludes OpenFold3's own sampling, I/O and scoring — and it is not a
 runtime guarantee on other hardware or longer chains, where cost grows with atom count.
+
+---
+
+# Three-arm fitting comparison (job 4243960, 43 min) — `stage5/results/fit_comparison.csv`
+
+Setting fixed at (w=0.10, K=256). Geometry **frozen and asserted** (max |d log_w| = 0, max |d dr| = 0), so
+both correctors act on identical geometric estimates. Fit on 5 train proteins (509 residues); checkpoints
+selected on 5 model_selection proteins in clusters **disjoint from the evaluation panel**; evaluated on 4
+held-out panel proteins / 8 structures. Seed 20261229, 400 epochs, lr 5e-3, checkpoint every 10.
+(9EH9_A and 2WBZ_A skipped: no cached mmCIF.)
+
+| arm | held-out MAE | bias | val rot RMS | grad rel.err | grad cos | dMAE .05 | .10 | .20 |
+|---|---|---|---|---|---|---|---|---|
+| geometry-only | 0.01093 | +0.01093 | 1.77e-03 | 0.304 | 0.9536 | −0.00919 | −0.01390 | −0.01298 |
+| **affine** | **0.00355** | +0.00018 | 1.75e-03 | 0.309 | 0.9519 | −0.00927 | **−0.01434** | **−0.01397** |
+| learned head | 0.00342 | +0.00034 | 1.75e-03 | 0.309 | 0.9520 | −0.00925 | −0.01431 | −0.01397 |
+
+## Outcome: retain affine calibration as the simpler development candidate
+
+**The head performed similarly to affine under this fitting protocol.** Held-out MAE differs by
+**0.00013** (3.7% relative), and the measured gradient behaviour is essentially unchanged: rotation RMS
+1.75e-03 for both, relative gradient error 0.309 for both, gradient cosine 0.9519 vs 0.9520, step
+responses equal to three decimals. The head's fitted slope **s = 0.9867** sits close to the affine
+**a = 0.98688**. On this panel, 746 parameters bought no measurable improvement over two scalars, so the
+simpler model is retained.
+
+**Stated carefully.** Train MSE fell 0.000152 -> 0.000017 and plateaued by epoch 100; the checkpoint rule
+selected epoch 120 (ckpt-set MSE 0.000019 against a final 0.000020), so the fit did not visibly diverge or
+overfit within this budget. But **matching slopes and a training plateau do not establish global
+convergence, nor that the head and the affine map are equivalent functions.** A single optimiser, seed,
+budget and panel cannot show that; they show that under THIS protocol the head found nothing better. The
+capacity objection is separately answered — a contraction is representable (slope 0.9877 realisable,
+monotone) — so the similarity is not an artefact of the old slope >= 1 parameterisation. Per the brief, a
+small network is permitted, not required; nothing here warrants one.
+
+## The withdrawn claim is now settled empirically: calibration DOES change the descent direction
+
+| arm | \|g_arm\| | \|g_geom\| | relative difference | cosine |
+|---|---|---|---|---|
+| geometry-only | 1.503e-03 | 1.503e-03 | **0.000e+00** | 1.000000 |
+| affine | 1.432e-03 | 1.503e-03 | **1.584e-01** | 0.988014 |
+| learned head | 1.432e-03 | 1.503e-03 | 1.582e-01 | 0.988100 |
+
+The relative difference is **15.8%**, and both gradients have meaningful norms (~1.4-1.5e-03), so the
+cosine of 0.988 reflects a **genuine direction change** rather than round-off. The earlier claim that a
+constant offset leaves the descent direction untouched was wrong, as the algebra said, and this is direct
+evidence rather than the earlier indirect "step responses barely moved" observation.
+
+**The geometry-only row (0.000e+00) is an IDENTITY CHECK, not a numerical-error floor.** It compares a
+gradient with itself, so exact zero only confirms the comparison is wired correctly and deterministic; it
+says nothing about how much round-off a *different* computation would accumulate. A genuine error floor
+would need repeated perturbed evaluations of distinct-but-equivalent computations. The case for 15.8%
+being real rests on its size relative to float64 conditioning, not on that zero.
+
+**And the direction change is beneficial, which the value metrics alone would not have shown.** Calibration
+improves the finite-step response at every displacement, and fixes a non-monotonicity: geometry-only gets
+*worse* from 0.10 A to 0.20 A (−0.01390 -> −0.01298), while affine keeps improving (−0.01434 -> −0.01397 is
+still better than geometry-only at both). Correcting the values changed the guidance behaviour for the
+better; it neither concealed a defect nor left guidance untouched.
+
+## What this does and does not establish
+
+Establishes, on 4 held-out proteins / 8 structures: at (0.10, 256), **affine calibration is the model to
+keep**, and a 746-parameter monotone head adds nothing measurable.
+
+Does **not** establish: that (0.10, 256) is an acceptable guidance model — its absolute gradient-stability
+requirement (relative error 0.304 under rotation) is still unjustified against intended use; that the
+residual error is calibration rather than approximation (M2 stands); or anything about structural
+prediction, which needs a Stage 6 run that is still not warranted.
+
+---
+
+# Rotation-robustness requirement — TO BE SPECIFIED BEFORE ANY FURTHER MEASUREMENT
+
+**Status: NOT YET DEFINED. This section is a placeholder recording what the requirement must satisfy, so
+that it cannot later be written to fit the numbers already in hand.**
+
+The observed relative gradient error at (0.10, 256) is **0.309** and the worst-case response variation is
+**5.1%**. Neither is a threshold. Declaring a threshold now, with those numbers visible, would reproduce
+exactly the failure corrected in C1-C4: a rule shaped to admit the setting already preferred.
+
+What the requirement must do:
+
+1. **Not be a relative-gradient-error threshold alone.** Relative error on the gradient vector is a proxy.
+   Part A already shows the two can diverge: at (0.05, 64) the gradient direction is off by ~70 degrees
+   (cosine +0.335, rel. err 1.181) while the aggregate step it produces is stable to ~9% on average.
+   A bound on one does not bound the other.
+2. **Judge the practical update outcome**, i.e. whether rotating the input changes what the guided step
+   actually does to the structure — not whether the gradient vector is numerically reproducible.
+3. **Address adverse cases, not averages.** The mean/worst gap measured in Part A is roughly 3x (e.g.
+   2.12e-04 vs 7.15e-04 at (0.10, 256)); the single-rotation version of this table understated the tail
+   entirely. A mean-based criterion would have passed a setting whose worst case is 28% (0.05, 64).
+   The 5.1% worst case observed here is over 8 rotations x 8 structures and is **not a universal bound**.
+4. **Be derived from intended use** — the displacement magnitudes and structure classes guidance will
+   actually encounter — and written down, with its rationale, BEFORE the measurements that test it.
+
+Until this exists, V3 at (0.10, 256) with affine calibration remains a **provisional development
+candidate**. No Stage 6 run is warranted.
