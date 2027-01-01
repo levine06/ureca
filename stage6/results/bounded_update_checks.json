@@ -1,0 +1,49 @@
+{
+  "entry": "1PTF_A",
+  "n_res": 88,
+  "n_atoms": 637,
+  "n_scored": 86,
+  "cap_c": 0.4,
+  "g_ref_for_checks_only": 0.0013321994328774796,
+  "L_sum": 0.0014014532531556123,
+  "arms": [
+    "unguided",
+    "mandatory",
+    "bounded",
+    "shuffled"
+  ],
+  "checks": [
+    {
+      "check": "C1_zero_strength_is_unguided",
+      "passed": true,
+      "detail": "c=0 gives bitwise-zero displacement for all 3 guided arms, and x + dx == x exactly"
+    },
+    {
+      "check": "C2_cross_residue_terms_present",
+      "passed": true,
+      "detail": "over 5 probe residues, cosine(full G_i, diagonal-only G_i) ranges 0.3014-0.9953, norm ratio 0.933-60.045; max |d(residual_i)/d(other residues' atoms)| = 1.514e-04 (nonzero => cross terms exist)"
+    },
+    {
+      "check": "C3_identical_conventions",
+      "passed": true,
+      "detail": "g_ref->0 makes bounded BITWISE equal to mandatory (True); g_ref->inf drives bounded to max |dx| = 4.00e-07 A; at the real g_ref the two arms' directions agree to cosine 1.000000000000 -- only magnitude differs"
+    },
+    {
+      "check": "C4_cap_and_zero_and_logging",
+      "passed": true,
+      "detail": "bounded max |dx| = 0.40000000000000008 A, excess over c = 5.55e-17 (tol 1e-09); 22 at cap, 66 strictly below -- a bound, not a target); mandatory max |dx| = 0.4000 A; a zeroed G_i gives exactly zero displacement (True); movement stats logged (True)"
+    },
+    {
+      "check": "C5_explicit_failure_statuses",
+      "passed": true,
+      "detail": "{\"unknown_arm\": \"unknown_arm\", \"missing_g_ref\": \"missing_g_ref\", \"missing_g_ref_zero\": \"missing_g_ref\", \"nonfinite_gradient\": \"nonfinite_gradient\", \"zero_gradient\": \"zero_gradient\", \"missing_structure\": \"LoaderError\"}"
+    },
+    {
+      "check": "C6_element_inference_matches_loader",
+      "passed": true,
+      "detail": "8 panel proteins, 11648 atoms, 38 distinct names: 0 mismatches, 0 unmapped; elements seen ['C', 'N', 'O', 'S', 'SE']"
+    }
+  ],
+  "all_passed": true,
+  "note": "technical checks only; no structural outcome computed"
+}

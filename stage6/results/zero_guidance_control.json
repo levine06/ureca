@@ -1,0 +1,63 @@
+{
+  "entry": "6F4C_A",
+  "seed": 20261229,
+  "runs": {
+    "A_runner_unguided": {
+      "returncode": 0,
+      "tail": "reused existing structure"
+    },
+    "B_original_nohook": {
+      "returncode": 0,
+      "tail": "09<00:00, 369.26s/it]\nPredicting DataLoader 0: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 1/1 [06:09<00:00, 369.77s/it]\n\n==================================================\n    PREDICTION SUMMARY (COMPLETE)    \n==================================================\nTotal Queries Processed: 1\n  - Successful Queries:  1\n  - Failed Queries:      0\n==================================================\n\nRemoving empty log directory...\nd. Disabling autocast.\nCPU Autocast only supports dtypes of torch.bfloat16, torch.float16 currently.\n  torch.amp.autocast(\n/home/mlee116/openfold-3/openfold3/core/model/heads/prediction_heads.py:224: UserWarning: CUDA is not available or torch_xla is imported. Disabling autocast.\n  with torch.amp.autocast(device_type=\"cuda\", dtype=pairformer_dtype):\n/home/mlee116/openfold-3/.pixi/envs/openfold3-base/lib/python3.14/site-packages/biotite/structure/io/pdbx/convert.py:1024: DeprecationWarning: `include_bonds` parameter is deprecated, intra-residue are always written, if available\n  warnings.warn(\n"
+    },
+    "C_runner_unguided_repeat": {
+      "returncode": 0,
+      "tail": "reused existing structure"
+    },
+    "D_runner_unguided_probe": {
+      "returncode": 0,
+      "tail": "reused existing structure"
+    }
+  },
+  "cifs": {
+    "A_runner_unguided": "/home/mlee116/ureca/stage6/results/zero_guidance/A_runner_unguided/structures/6F4C_A/seed_20261229/6F4C_A_seed_20261229_sample_1_model.cif",
+    "B_original_nohook": "/home/mlee116/ureca/stage6/results/zero_guidance/B_original_nohook/structures/6F4C_A/seed_20261229/6F4C_A_seed_20261229_sample_1_model.cif",
+    "C_runner_unguided_repeat": "/home/mlee116/ureca/stage6/results/zero_guidance/C_runner_unguided_repeat/structures/6F4C_A/seed_20261229/6F4C_A_seed_20261229_sample_1_model.cif",
+    "D_runner_unguided_probe": "/home/mlee116/ureca/stage6/results/zero_guidance/D_runner_unguided_probe/structures/6F4C_A/seed_20261229/6F4C_A_seed_20261229_sample_1_model.cif"
+  },
+  "comparison_basis": "mmCIF coordinates, written to 3 decimals",
+  "serialisation_resolution_A": 0.001,
+  "claim_scope": "agreement at serialisation resolution; NOT bitwise identity",
+  "comparisons": {
+    "A_vs_C_reproducibility_floor": {
+      "status": "ok",
+      "n_atoms": 2799,
+      "max_abs_delta": 0.0,
+      "rms_delta": 0.0,
+      "n_atoms_differing": 0,
+      "equal_at_written_precision": true
+    },
+    "A_vs_B_hook_vs_original": {
+      "status": "ok",
+      "n_atoms": 2799,
+      "max_abs_delta": 0.0,
+      "rms_delta": 0.0,
+      "n_atoms_differing": 0,
+      "equal_at_written_precision": true
+    },
+    "A_vs_D_probe_side_effects": {
+      "status": "ok",
+      "n_atoms": 2799,
+      "max_abs_delta": 0.0,
+      "rms_delta": 0.0,
+      "n_atoms_differing": 0,
+      "equal_at_written_precision": true
+    }
+  },
+  "verdicts": {
+    "A_vs_B_hook_vs_original": "agrees_at_written_precision",
+    "A_vs_D_probe_side_effects": "agrees_at_written_precision"
+  },
+  "reproducibility_floor_A": 0.0,
+  "passed": true
+}

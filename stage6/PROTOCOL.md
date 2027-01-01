@@ -115,13 +115,63 @@ cluster id ascending, first 8 taken. No outcome enters the rule.
 **Prior inspection, disclosed in full.** Many `model_selection` entries have been inspected on
 **forward-model** metrics (accessibility MAE, gradient stability, finite-step response): 1PTF_A, 4DXZ_A,
 7DU6_A, 8PAZ_A, 1JN3_A, 2A4V_A, 2NVH_A, 3DLT_A, 3T6P_A, 6SRL_A, 7EHF_A, 5BOI_A, 5JJO_A, 6YZE_A, 6F4C_A.
-**None has been inspected on the outcome this experiment measures** (guided structural accuracy).
 
-**4QY7_A and 7QB8_A are excluded**, and only they: they *have* been inspected on guided structural
-outcome, in the iterated-descent pilot. The exclusion is on outcome-inspection, not on familiarity —
-general prior exposure to forward-model metrics is disclosed above rather than used to exclude, since
-excluding on that basis would eliminate the usable panel without addressing the actual bias.
+> **CORRECTION, 2026-12-30.** This section previously claimed that **"none has been inspected on the
+> outcome this experiment measures (guided structural accuracy)"**. **That was false.** All eight panel
+> proteins appear in the phi/psi torsion campaign with guided structural outcome recorded per protein
+> (`stage6/results/campaign_torsion/best_of_n.csv`), and all eight also appear in the unguided and
+> accessibility-reranked campaigns (`stage6/results/A_normal_openfold/selected_candidates.csv`,
+> `stage6/results/B_normal_reranked/selection_comparison.csv`). The accurate statement is: **none has
+> been inspected under THIS bounded-update formulation.**
 
+**Guided structural outcomes already seen on this panel**, best-of-N RMSD (A), phi/psi torsion guidance
+with the V2 forward model -- a **different movement space and a different forward model** from the
+Cartesian bounded update tested here, so these do not predict its result, but they are prior exposure
+and are disclosed rather than concealed:
+
+| entry | control | shuffled | torsion-guided | guided - control |
+|---|---|---|---|---|
+| 6SRL_A | 0.8275 | 0.9111 | 0.8764 | +0.0489 |
+| 6F4C_A | 0.4050 | 0.4888 | 0.4768 | +0.0718 |
+| 1PTF_A | 0.5769 | 0.5701 | 0.5948 | +0.0179 |
+| 7DU6_A | 0.3159 | 0.3174 | 0.3141 | **-0.0018** |
+| 8PAZ_A | 0.6714 | 0.6786 | 0.7159 | +0.0445 |
+| 6YZE_A | 0.8353 | 0.7915 | 1.0020 | +0.1667 |
+| 7EHF_A | 1.5172 | 1.4904 | 1.6273 | +0.1101 |
+| 4DXZ_A | 0.4388 | 0.4200 | 0.4570 | +0.0182 |
+
+Torsion guidance was **worse than control on 7 of 8**, the single exception (7DU6_A, -0.0018 A) being far
+below any plausible resolution.
+
+**This does not dispose of the selection concern, and is not offered as doing so.** An earlier version of
+this paragraph argued that because guidance had previously looked *bad* here, the bias that would matter
+runs the other way. That reasoning is withdrawn: prior inspection can motivate a **rescue** experiment
+just as readily as it can favour apparent winners, and a panel chosen -- even unconsciously -- as one
+where a previous method failed is not neutral either. What carries the weight is the **outcome-independent
+selection rule** stated above and the disclosure itself, not the direction the earlier numbers happened
+to point. The panel remains **development evidence** and nothing more.
+
+**4QY7_A and 7QB8_A are excluded as a disclosed precaution**: they are the two proteins inspected on
+guided structural outcome in the iterated-descent pilot, and they are left out rather than reasoned about.
+
+> **CORRECTION, 2026-12-30.** A previous version of this paragraph asserted that those two proteins
+> "motivated this experiment and set the cap `c = 0.40 A`". **That is not supported by the record and is
+> withdrawn.** SS0 states the opposite in terms: the iterated-descent observation is listed under
+> *"Does NOT motivate it"*. One withdrawn rationale must not be replaced by another unsupported one; a
+> disclosed precautionary exclusion needs no further justification and none is claimed.
+
+**Where `c = 0.40 A` actually came from, and the overlap it carries.** The dose-response of SS0 (12/12
+improving at 0.15 A, 10/12 at 0.40 A, 6/12 at 0.75 A) is the **Stage 5 rotation-robustness study**
+(`stage5/ROTATION_ROBUSTNESS_RESULTS.md`), measured on 6SRL_A, 7EHF_A, 5BOI_A, 5JJO_A, 6YZE_A and 6F4C_A
+in predicted and perturbed form. **Four of those six -- 6SRL_A, 6F4C_A, 6YZE_A, 7EHF_A -- are in this
+evaluation panel, i.e. half of it.** So the design constant `c` was chosen on a measurement that included
+half the proteins it will be evaluated on.
+
+Two things keep this short of outcome-tuning, and neither removes it: that dose-response is a
+**forward-model** quantity (change in accessibility MAE under a prescribed displacement), not a
+structural outcome, and it is already covered by the forward-model inspection disclosed above. But `c` is
+a tuned design constant and the overlap is real. It is **disclosed here, not defended**, and any claim
+resting on this panel inherits it.
 `internal_eval` stays **CLOSED**. A1-A3 are not run.
 
 ## 6. Advancement criterion
@@ -438,13 +488,36 @@ small chains are **9.6%** of the panel's cost (33.2 of 347.5 s) against **69%** 
 | failure / retry policy | a job that fails on infrastructure (walltime, node, queue) may be resubmitted **unchanged, at most twice**; a job that fails on a code or data error stops the run until the cause is fixed and recorded here |
 | extra runs | **none.** No additional seeds, proteins, arms or repeats may be added in response to a favourable, unfavourable or ambiguous outcome |
 
-### Required before submission: one end-to-end configuration benchmark
+### Required before submission: full-pipeline cost estimate
 
 The 52.12 h figure is **forward-model time only**. OpenFold3's own sampling time and memory were never
-measured and may dominate it. Before the experiment is submitted, **one complete configuration** is run
-end to end -- a single protein, a single arm, a single seed, through the real sampler -- measuring
-wall-time, core-hours, GPU-hours and peak memory, and **computing no structural outcome and scoring
-nothing**. The total allocation estimate and the ceiling above are set from that measurement.
+measured and may dominate it.
+
+**The estimate is NOT one benchmark run multiplied by the number of runs.** Forward-model cost varies by
+**26x across this panel** (5.11 s on 1PTF_A to 134.89 s on 6F4C_A) and scales roughly quadratically in
+atom count, so a single configuration characterises no other protein. The total is built instead as:
+
+> **per-protein forward-model time** (the eight measured values already in
+> `stage6/results/smoke_cost.json`) **+ measured sampler overhead**, summed over the fixed 8 proteins x
+> 3 seeds x 4 arms.
+
+Sampler overhead is what the benchmark supplies, and it is assumed to scale with protein size in its own
+right; if the benchmark shows it does not scale as assumed, the estimate is rebuilt rather than patched.
+
+**Benchmark configuration, declared now, before any outcome is seen:**
+
+| item | value | why fixed in advance |
+|---|---|---|
+| protein | **6F4C_A** (363 res, 2799 atoms) | the largest and most memory-demanding panel member; benchmarking a small chain would understate peak memory and could pass a configuration that later fails at scale |
+| arm | **`bounded`** | the arm whose update rule carries the extra per-step work; declared now so the choice cannot follow an outcome |
+| seeds | 1 | cost only |
+| measured | wall-time, core-hours, GPU-hours, **peak memory** | |
+| scored | **nothing** | no structural outcome is computed, written or examined |
+
+**On the 2.0 safety factor.** It is a **resource convention for requesting an allocation, not evidence
+that the estimate is conservative.** Nothing has been measured that bounds the error of extrapolating
+sampler overhead across a 26x cost range. If the real total overruns it, that is a failed estimate to be
+reported as such -- not a licence to continue to 2.0x and stop.
 
 **The precision gate is unchanged.** `cpu/float32` stays rejected; float64 stands. Nothing in this
 amendment touches it, and a resource argument may not reopen it.
@@ -452,3 +525,42 @@ amendment touches it, and a resource argument may not reopen it.
 **Status after this amendment: the bounded-update experiment is PENDING FULL-PIPELINE FEASIBILITY.** It
 is not scientifically failed, nothing has been learned about whether bounded guidance works, and it is
 no longer blocked by the superseded 24-hour limit.
+
+### Implementation and technical checks, 2026-12-30 (job 4246757)
+
+The experiment is implemented in two files, deliberately split so the checks cannot pass against a
+re-implementation of the thing they are checking:
+
+- `stage6/bounded_update.py` -- the loss of SS1, the residue gradient and the SS2 update rule, as a
+  library. The runner and the checks import the **same** functions.
+- `stage6/bounded_update_run.py` -- the sampler runner. The hook is attached for **every** arm,
+  `unguided` included, so the code path is identical across arms and only the update differs.
+  Amplification is recorded and **never applied**: `c` is the x0 cap directly in both guided arms.
+
+`stage6/bounded_update_checks.py`, results in `stage6/results/bounded_update_checks.json`. No structural
+outcome is computed, written or examined by any of it.
+
+| check | result |
+|---|---|
+| **C1** zero strength reproduces the unguided path | PASS -- `c = 0` gives bitwise-zero displacement in all three guided arms; `x + dx == x` exactly |
+| **C2** cross-residue terms retained | PASS -- cosine(full `G_i`, diagonal-only `G_i`) spans **0.3014-0.9953** over the probe residues, norm ratio up to **60.0x**; off-diagonal block `max abs 1.514e-04` |
+| **C3** one clean-coordinate and amplification convention | PASS -- `g_ref -> 0` makes `bounded` **bitwise equal** to `mandatory`; `g_ref -> inf` drives it to `4.00e-07 A`; at the real `g_ref` directions agree to cosine `1.000000000000` |
+| **C4** cap, zero gradient, logging | PASS -- max `\|dx\|` excess over `c` is **5.55e-17** against a declared `CAP_TOL = 1e-9`; 22 residues at the cap, 66 strictly below; a zeroed `G_i` gives exactly zero |
+| **C5** explicit failure statuses | PASS -- `unknown_arm`, `missing_g_ref` (x2), `nonfinite_gradient`, `zero_gradient`, and `LoaderError` for a missing structure. No silent no-ops |
+| **C6** element inference vs the trusted loader | PASS -- **8 panel proteins, 11,648 atoms, 38 distinct names: 0 mismatches, 0 unmapped**; elements seen `C, N, O, S, SE` |
+
+**C2 is the substantive one.** The diagonal-only gradient is not a mild approximation: for some residues
+it points in a materially different direction and is **60x smaller**. The SS1 correction that withdrew the
+per-residue-local formulation was not a technicality -- that draft would have descended something other
+than `L_sum`.
+
+**On C6's scope.** Elements come from the batch's own `ref_element` (one-hot over atomic number), which is
+metadata rather than inference; the atom-name inference is a **cross-check** that halts the run on
+disagreement, and its scope is standard protein heavy atoms plus SE, with unsupported names rejected
+rather than guessed. **SE is present in this panel and agrees**, so the selenomethionine path is covered
+-- an earlier note that it was not covered was based on 1PTF_A alone and is withdrawn. Agreement on this
+panel validates these inputs, not every possible input.
+
+**What these checks do NOT establish.** They are local implementation properties measured without the
+sampler. **Zero-guidance continuation through the real rollout, and sampler integration generally, remain
+unverified** until the end-to-end benchmark runs. No advancement run has been performed.

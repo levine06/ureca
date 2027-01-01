@@ -1,0 +1,42 @@
+{
+ "deviation": "D1",
+ "question": "does the radii() dtype change alter float64 results?",
+ "comparison": "current radii() vs pre-fix hardcoded float64, same inputs",
+ "per_case": [
+  {
+   "n_res": 40,
+   "n_atoms": 280,
+   "loss_new": 343.94316285174597,
+   "loss_old": 343.94316285174597,
+   "loss_abs_diff": 0.0,
+   "grad_max_abs_diff": 0.0,
+   "loss_bit_identical": true,
+   "grad_bit_identical": true
+  },
+  {
+   "n_res": 96,
+   "n_atoms": 672,
+   "loss_new": 435.8669183317015,
+   "loss_old": 435.8669183317015,
+   "loss_abs_diff": 0.0,
+   "grad_max_abs_diff": 0.0,
+   "loss_bit_identical": true,
+   "grad_bit_identical": true
+  },
+  {
+   "n_res": 150,
+   "n_atoms": 1050,
+   "loss_new": 272.36902166038203,
+   "loss_old": 272.36902166038203,
+   "loss_abs_diff": 0.0,
+   "grad_max_abs_diff": 0.0,
+   "loss_bit_identical": true,
+   "grad_bit_identical": true
+  }
+ ],
+ "worst_loss_abs_diff": 0.0,
+ "worst_grad_max_abs_diff": 0.0,
+ "radii_dtype_float64": "torch.float64",
+ "bitwise_identical": true,
+ "claim": "float64 results are unchanged"
+}

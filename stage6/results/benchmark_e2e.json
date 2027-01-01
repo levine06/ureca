@@ -1,0 +1,75 @@
+{
+  "entry": "6F4C_A",
+  "arm": "bounded",
+  "seed": 20261229,
+  "returncode": 0,
+  "completion_status": "ok",
+  "wall_seconds": 8105.523539148271,
+  "ncpus": 8,
+  "core_hours": 18.012274531440603,
+  "gpu_hours": 0.0,
+  "peak_rss_mb": 66017.9609375,
+  "g_ref": 0.026849667701825404,
+  "window": {
+    "total_steps": 200,
+    "first_guided_step": 140,
+    "expected_applications": 60,
+    "actual_applications": 60,
+    "matches": true,
+    "statuses": {
+      "outside_window": 140,
+      "ok": 60
+    }
+  },
+  "displacement": {
+    "dx_max": 0.4000000000000001,
+    "dx_mean_of_moved": 0.07650060736242334,
+    "dx_rms": 0.1110584658060993,
+    "max_cap_excess": 1.1102230246251563e-16,
+    "mean_residues_at_cap": 10.483333333333333,
+    "mean_residues_zero_grad": 0.0
+  },
+  "finite_outputs": true,
+  "forward_model_timing": {
+    "sec_gradient_mean": 119.48619547312458,
+    "sec_diagnostic_mean": 5.572987763645748,
+    "sec_per_step_total": 125.05918323677034,
+    "diagnostic_share": 0.04456280314173009,
+    "note": "measured; the diagnostic forward pass is included in the projection below"
+  },
+  "loss": {
+    "first": 0.5793893296836182,
+    "last": 0.0204285753810422
+  },
+  "n_failures": 0,
+  "projection": {
+    "method": "per-protein forward-model time (smoke_cost.json) + sampler overhead measured here; NOT one run multiplied by the number of runs",
+    "applications_per_run": 60,
+    "measured_sec_per_guided_step": 125.05918323677034,
+    "smoke_test_sec_one_fwd_bwd": 134.89202568749897,
+    "measured_over_smoke_ratio": 0.9271058285275652,
+    "forward_model_seconds_here": 7503.55099420622,
+    "sampler_overhead_seconds_here": 601.9725449420512,
+    "overhead_per_atom_seconds": 0.21506700426654204,
+    "per_protein_seconds": {
+      "6SRL_A": 2316.280609995099,
+      "6F4C_A": 8105.523539148271,
+      "1PTF_A": 421.16014195561365,
+      "7DU6_A": 476.00506535046725,
+      "8PAZ_A": 805.4119593339415,
+      "6YZE_A": 6391.723512755138,
+      "7EHF_A": 2499.7276967881594,
+      "4DXZ_A": 819.0758336997744
+    },
+    "guided_wall_hours": 54.587270897566164,
+    "unguided_wall_hours": 2.0875837214139015,
+    "total_wall_hours": 56.67485461898006,
+    "total_core_hours": 453.3988369518405,
+    "proposed_ceiling_core_hours": 906.797673903681,
+    "safety_factor": 2.0,
+    "safety_factor_note": "an allocation convention, NOT evidence the estimate is conservative; nothing measured bounds the error of extrapolating overhead across the 26x cost range of this panel",
+    "arms": 4,
+    "seeds": 3,
+    "proteins": 8
+  }
+}
