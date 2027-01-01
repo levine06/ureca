@@ -56,3 +56,12 @@ stage3/candidate_generation/logs/
 !/stage5/results/validation_metrics_v2.json
 !/stage5/results/chi_sensitivity.json
 !/stage5/results/candidate_diagnostic.csv
+
+# Stage 6: sampler output directories. Each holds written mmCIF structures and per-run OpenFold3
+# configs -- working outputs that belong on disk, not in the repository (~46 MB and growing). The
+# machine-readable measurements derived from them ARE tracked: stage6/results/*.json.
+/stage6/results/zero_guidance/
+/stage6/results/g_ref_runs/
+/stage6/results/benchmark_e2e/
+/stage6/results/one_rollout/
+/stage6/results/geometry_pilot/

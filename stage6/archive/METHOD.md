@@ -116,7 +116,7 @@ That is the Stage 5 V2 model. Its fitted parameters are loaded and frozen; nothi
 The decisive difference for guidance is not accuracy. Rotating a side chain leaves its Cα in place, so V1 sees no change
 and gives **exactly zero gradient** for any side-chain rotation. V2 reads the side-chain centroid, so rotating a side
 chain towards the core or the surface changes its prediction. V2 also ranks a protein's own 25 candidates by their true
-accessibility error better (median Spearman +0.73 against +0.19). See the [Stage 5 README](../stage5/README.md).
+accessibility error better (median Spearman +0.73 against +0.19). See the [Stage 5 README](../../stage5/README.md).
 
 V2 has 46 trainable parameters, fitted on the 30 development proteins only: six scalars ($r_0$, $r_1$, $\tau$, $s$, $b$,
 $u$) and two vectors of length 20 ($w$ and $\beta$, one entry per amino acid type).
@@ -452,4 +452,4 @@ Each run writes `structures/`, `guidance_info.json` and `guided_steps_<entry>.cs
 the fields described under "What is logged"). `--v2-params` gives the path to
 the fitted V2 weights.
 
-The full campaign commands are in [README.md](README.md#running-it) and the outcome is in [RESULTS.md](RESULTS.md).
+The full campaign commands are in [README.md](../README.md) and the outcome is in [RESULTS.md](RESULTS.md).

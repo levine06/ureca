@@ -142,8 +142,8 @@ campaign follows.** The model, panel and criteria are unchanged.
 The specific open question is whether a **loss-sensitive, bounded correction that may shrink to zero** —
 rather than a mandatory target displacement — avoids this failure. Every step in this test was forced to
 a prescribed distance regardless of how little the loss asked for; a correction allowed to vanish where
-the gradient is small would behave differently at both ends (the near-zero-outcome rows of SS1 and the
-large-excursion rows of SS2).
+the gradient is small would behave differently at both ends (the near-zero-outcome rows of §1 and the
+large-excursion rows of §2).
 
 **That is a separate development experiment requiring its own pre-registration.** It is explicitly **not**
 grounds to pass the current candidate, and no architecture or threshold revision is started on the basis

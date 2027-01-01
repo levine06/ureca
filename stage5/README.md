@@ -172,7 +172,7 @@ elsewhere. If the model is ever refitted, both have to move together or Stage 6 
 - v1's limitations above are the reason v2 exists; v2 halves the MAE and gives chi a gradient, but v2 remains a
   **radial neighbour-density approximation and does not explicitly represent directional surface occlusion**. Recent
   diagnostics found residual error and unwanted descent directions at experimental structures
-  ([stage6/DENOISER_PILOT_RESULTS.md](../stage6/DENOISER_PILOT_RESULTS.md) §12), motivating evaluation of the brief's
+  ([stage6/DENOISER_PILOT_RESULTS.md](../stage6/archive/DENOISER_PILOT_RESULTS.md) §12), motivating evaluation of the brief's
   optional richer differentiable forward model. A **proposed** model must improve held-out SASA prediction and local
   gradient behaviour relative to v2 before further guidance experiments; criteria are in
   [FORWARD_MODEL_PLAN.md](FORWARD_MODEL_PLAN.md). This does not establish that a better forward model will improve

@@ -3,10 +3,10 @@
 **This version is WRONG on two premises and must not be used to run anything.** It is kept because the
 amended version (`ROTATION_ROBUSTNESS_PREREG.md`) must be readable against what it replaced.
 
-1. SS1 ... it claims the model is "exactly rotation-equivariant in exact arithmetic". It is not: the probe
+1. §1 ... it claims the model is "exactly rotation-equivariant in exact arithmetic". It is not: the probe
    points are built from FIXED lab-frame offsets, so rotating the molecule without rotating them changes
    the computed distances at finite K. Quadrature error, in exact arithmetic.
-2. SS2 ... it asserts 0.10 A is "the displacement guidance actually applies", from the `--step-rms`
+2. §2 ... it asserts 0.10 A is "the displacement guidance actually applies", from the `--step-rms`
    default. That default is the per-residue RMS translation of the SAMPLE, after amplification; the
    coordinate-space displacement is `lam / amp`, and the movement space is a per-residue RIGID
    translation, not the free per-atom step this test used.

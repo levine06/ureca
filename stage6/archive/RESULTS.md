@@ -1109,7 +1109,7 @@ resulting displacement in Å) applies during generation to C, D and E. The two a
 The committed tables in [results/](results/) re-tabulate Stage 4's 85-protein A/B baseline with the shared code. Before
 building C–E, [submit_condition_tables.pbs](jobs/submit_condition_tables.pbs) reproduced them exactly (2,125 candidate
 rows, 85 selections and the comparison summary). They serve as a consistency check and wider baseline, not as the control
-for guided runs. The Stage 4 results themselves are documented in [Stage 4](../stage4/README.md); the baseline figure is
+for guided runs. The Stage 4 results themselves are documented in [Stage 4](../../stage4/README.md); the baseline figure is
 [stage6_baseline.png](results/B_normal_reranked/plots/stage6_baseline.png).
 
 ---

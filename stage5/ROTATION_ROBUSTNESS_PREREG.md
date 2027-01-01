@@ -57,7 +57,7 @@ Two consequences for this test:
 | affine coefficients | **a = 0.98688, b = -0.00677** (fitted previously on 5 `train` proteins; NOT refitted) |
 | movement space | **per-residue rigid translation**, detached Cartesian lever only |
 | per-residue gradient | **sum of the residue's atom gradients** (the true derivative of the allowed movement) |
-| displacement | **x0-space per-residue RMS of 0.15, 0.40, 0.75 A** (see SS2.1); 0.10 A free per-atom retained for continuity |
+| displacement | **x0-space per-residue RMS of 0.15, 0.40, 0.75 A** (see §2.1); 0.10 A free per-atom retained for continuity |
 | rotations | 8, seeded 20261229 (same draws as the completion study) |
 | `internal_eval` | **CLOSED** |
 | cost budget | <= 4 wall-hours, CPU |

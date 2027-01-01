@@ -1,94 +1,55 @@
 # Stage 6: accessibility-guided OpenFold3 diffusion
 
-**Question.** Can residue-level solvent accessibility steer OpenFold3 towards more accurate structures as it generates
-them, without retraining it? Stage 4 used accessibility to *choose* among finished structures. Stage 6 uses it to
-*change* how structures are generated, and asks whether that improves the structures themselves, not only which one is
-selected.
+**Question.** Can residue-level solvent accessibility steer OpenFold3 towards more accurate structures
+as it generates them, without retraining it? Stage 4 used accessibility to *choose* among finished
+structures. Stage 6 changes how structures are generated, and asks whether that improves the structures
+themselves.
 
-**Method.** During steps 140–179 of OpenFold3's 200 denoising steps, a PyTorch hook intercepts the predicted clean
-structure, estimates each residue's accessibility with the differentiable Stage 5 V2 model, and computes the squared
-error against the reference profile. The gradient of that error is converted into side-chain torsion rotations, applied
-by an amount proportional to OpenFold3's own movement at that step. OpenFold3 then continues from the adjusted
-structure. Its weights and sampling loop are unchanged.
+**Answer so far: no — three times.** Accessibility agreement improves; structural accuracy does not.
 
-```mermaid
-flowchart TD
-    A[Noisy coordinates] --> B[OpenFold3 predicts a clean structure]
-    B --> C{Step inside the guidance window?}
-    C -->|Yes| D[Estimate accessibility with V2 and calculate the loss]
-    D --> E[Gradient on atoms, then on side-chain torsions]
-    E --> F[Rotate side chains by a calibrated amount]
-    F --> G[OpenFold3 updates the sample]
-    C -->|No| G
-    G -->|Next step| B
-    G -->|Finished| H[Final structure]
-```
+## Key results
 
-**Result.** Two campaigns on 15 validation proteins, 1,500 structures each, found that guidance improves accessibility
-agreement but not structural accuracy.
+| experiment | outcome |
+|---|---|
+| Two validation campaigns, 15 proteins x 1,500 structures, torsion lever | **Null on structural accuracy.** V2 accessibility loss fell 10.7% (0.3% shuffled) — the signal is delivered; RMSD did not follow |
+| Iterated descent | Attributed the null to the lever rather than the signal; motivated the Cartesian lever |
+| Gradient-through-denoiser pilot | **Stopped.** Failed both conjuncts of its rule. **Geometry damage at every setting** — the per-residue `detached` arm stretched the mean peptide bond to 1.552 A with ~121 outliers per structure against an unguided baseline of 0.0 |
+| Stage 5 V3 forward model | **Failed its C-B rotation gate.** Not rotation-equivariant even in exact arithmetic — fixed lab-frame probe directions, so quadrature error, not floating point. Used as a frozen provisional model, disclosed (D5) |
 
-- **Side-chain (χ) lever.** The V2 accessibility loss fell 10.7% (0.3% under shuffled guidance), and accessibility error
-  computed by conventional SASA fell 5–7% in all 15 proteins. Cα RMSD did not improve, including in the best-of-25 test.
-  The correction was about 1° of χ₁ rotation and moved the backbone no more than shuffled guidance, so this campaign
-  could not detect a backbone effect.
-- **Backbone (φ/ψ) lever.** At a dose calibrated per protein to 0.3 Å of backbone displacement, best-of-25 was
-  +0.023 Å [−0.013, +0.057], worse on 10 of 15 proteins. Shuffled guidance cost as much accuracy as V2-aimed guidance.
-- **Why.** Only about 4–9% of the accessibility gain applied during guidance reaches the final structure, and V2's
-  gradient agrees with the true accessibility gradient at cosine 0.44.
+Evidence: [archive/INDEX.md](archive/INDEX.md). Numbers: `results/`.
 
-No peptide C–N outliers occurred. Test A and Test B have not been evaluated under Stage 6 guidance; they were used
-earlier for Stage 4 reranking.
+## What is running now
 
-The reference accessibility is synthetic: RSA computed from the experimental PDB structure, not labelling data.
+A **bounded, gradient-sensitive** update: correction size scales with the gradient under a cap
+(`c = 0.40 A`) instead of being forced to a prescribed distance. This responds to a measured Stage 5
+dose-response in **accessibility agreement** — 12/12 structures improving at 0.15 A, 10/12 at 0.40 A,
+6/12 at 0.75 A. That study has no RMSD column (D2): it motivates testing smaller corrections and does
+**not** show that mandatory displacement caused the structural failures above.
 
-## Documents
+Plan: [PROTOCOL.md](PROTOCOL.md). Log and deviation register: [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md).
 
-| Document | What it covers |
-| --- | --- |
-| [METHOD.md](METHOD.md) | The guided sampler step by step: hook, V2 model, loss, gradient, side-chain rotations, guidance strength, sampler compensation, window, pseudocode |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | How the method was reached: implementation checks, the six pilots, design decisions and strength selection |
-| [PREREGISTRATION.md](PREREGISTRATION.md) | The validation campaign's design and decision rules, written before it ran |
-| [RESULTS.md](RESULTS.md) | Experimental design, results, discussion, limitations and conclusion |
+**Verified to date** — all implementation and execution:
 
-## Files
+- Technical checks C1-C6 pass; cross-residue gradient terms are large, so diagonal-only gradients are
+  not a descent direction.
+- Zero-guidance control passes: the hooked runner reproduces the original sampler exactly at written
+  precision (0 of 2799 atoms differ), at mmCIF resolution, not bitwise.
+- `g_ref = 0.026849667701825404` frozen on 7 development structures (3 of 10 declared lack MSAs, D3).
+- End-to-end benchmark: 2 h 15 m and 18.01 core-hours for one guided rollout. Guidance costs **~22x**
+  the rollout it guides. Full experiment: **453.4 core-hours**.
+- `cpu/float32` **rejected** — the gradient fails on one of eight proteins, 151x over tolerance.
 
-| Path | Contents |
-| --- | --- |
-| [scripts/guide_diffusion.py](scripts/guide_diffusion.py) | The guided sampler (hooks, loss, gradient, scaling) |
-| [scripts/torsion_lever.py](scripts/torsion_lever.py) | Gradient-to-torsion conversion and rotations; tested by [test_torsion_lever.py](scripts/test_torsion_lever.py) |
-| [scripts/select_fraction.py](scripts/select_fraction.py), [fraction_proteins.py](scripts/fraction_proteins.py) | Strength selection on development proteins |
-| [scripts/score_pools.py](scripts/score_pools.py), [build_condition_tables.py](scripts/build_condition_tables.py) | Scoring the generated pools and building the A–E tables |
-| [scripts/analyse_campaign.py](scripts/analyse_campaign.py), [compare_runs.py](scripts/compare_runs.py) | Paired per-structure analysis and run comparison |
-| [scripts/followup_pools.py](scripts/followup_pools.py) | Best-of-25 and real-SASA accessibility comparison from the scored pools |
-| [scripts/chi_displacement.py](scripts/chi_displacement.py) | How far the χ lever rotated side chains, and whether they moved towards the experimental rotamers |
-| [scripts/sensitivity_observational.py](scripts/sensitivity_observational.py), [backbone_sensitivity.py](scripts/backbone_sensitivity.py), [gradient_probe.py](scripts/gradient_probe.py) | Whether accessibility is coupled to accuracy and whether its gradient points the right way (RESULTS §2.9) |
-| [scripts/pilot_displacement.py](scripts/pilot_displacement.py), [campaign_displacement.py](scripts/campaign_displacement.py) | φ/ψ strength calibration and delivered displacement |
-| [scripts/headroom_subgroup.py](scripts/headroom_subgroup.py), [guidance_persistence.py](scripts/guidance_persistence.py) | Subgroup analysis by baseline error and retention of guidance corrections |
-| [scripts/log_access_loss.py](scripts/log_access_loss.py), [bench_lever.py](scripts/bench_lever.py) | Development diagnostics: loss and gradient checks, lever timing |
-| [scripts/plot_stage6_baseline.py](scripts/plot_stage6_baseline.py) | Figure for the 85-protein A/B baseline |
-| [jobs/](jobs/) | PBS scripts: both campaigns, calibration, selection, scoring, tables, MSA staging, and pilots 2–6 |
-| [results/](results/) | A/B baseline tables and figure |
+**Not verified:** that the rule produces acceptable structures. Nothing has been scored.
 
-## Running it
+## The next decision
 
-The campaign, in order:
+The geometry safeguard has **never been exercised**. Of 13 structures produced, 4 are unguided controls
+and 8 are probe-only; exactly **one** has atoms moved by the bounded rule, and it is an evaluation-panel
+protein. Given that the nearest predecessor of this movement space damaged covalent geometry at every
+setting, that gap is the thing to close next.
 
-```bash
-qsub stage6/jobs/submit_stage_dev_msas.pbs      # development MSAs
-qsub stage6/jobs/submit_fraction_select.pbs     # strength selection runs
-python stage6/scripts/select_fraction.py        # writes chosen_fraction.json
-qsub stage6/jobs/submit_stage_msas.pbs          # validation MSAs
-qsub stage6/jobs/submit_campaign.pbs            # 15 proteins x 5 seeds, four arms each
-qsub stage6/jobs/submit_score_pools.pbs         # score each pool
-qsub stage6/jobs/submit_condition_tables.pbs    # verify against A/B, then build A-E
-python stage6/scripts/analyse_campaign.py --runs <campaign dir> --out <dir>   # paired contrasts
-python stage6/scripts/followup_pools.py --pools <pools dir> --out <dir>       # best-of-25, real SASA
-python stage6/scripts/chi_displacement.py --pools <pools dir> --out <dir>     # chi displacement and accuracy
-```
+**[PROTOCOL.md](PROTOCOL.md) Part B** declares a geometry pilot: 3 development proteins, matched
+unguided controls, 3 fixed seeds, 13 gated metrics paired per protein, **25.9 core-hours estimated
+against a hard 52 ceiling** — 5.7% of the full experiment. It can only stop escalation or decline to.
 
-A single guided run and its matched control are shown in [METHOD.md](METHOD.md#running-one-protein). The torsion tests
-run on their own:
-
-```bash
-python stage6/scripts/test_torsion_lever.py
-```
+Awaiting approval to run. **Part A remains unapproved** and does not run until Part B passes.
